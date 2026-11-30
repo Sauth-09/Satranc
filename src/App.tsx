@@ -1838,37 +1838,19 @@ export function App() {
           </aside>
         </div>
 
-        {/* Compact Bottom Bar (zero vertical bloat) */}
-        <div className="mt-3 flex items-center justify-center flex-wrap gap-x-4 gap-y-1 text-xs text-gray-400 pb-1">
+        {/* Compact Bottom Bar (Arkadaşlar & Paylaş only) */}
+        <div className="mt-3 flex items-center justify-center gap-3 text-xs pb-1">
           <button
             type="button"
             onClick={() => setFriendsOpen(true)}
-            className="md:hidden py-1.5 hover:text-gray-200 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-200 transition-colors whitespace-nowrap cursor-pointer"
           >
-            {pendingNotificationsCount > 0
-              ? `Arkadaşlar (${pendingNotificationsCount})`
-              : 'Arkadaşlar'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setInfoTopic('rules')}
-            className="md:hidden py-1.5 hover:text-gray-200 cursor-pointer"
-          >
-            Kurallar
-          </button>
-          <button
-            type="button"
-            onClick={() => setInfoTopic('notation')}
-            className="md:hidden py-1.5 hover:text-gray-200 cursor-pointer"
-          >
-            Notasyon
-          </button>
-          <button
-            type="button"
-            onClick={() => setInfoTopic('license')}
-            className="py-1.5 hover:text-gray-200 cursor-pointer"
-          >
-            Lisans
+            <Users className="w-3.5 h-3.5 text-gray-300 shrink-0" />
+            <span>
+              {pendingNotificationsCount > 0
+                ? `Arkadaşlar (${pendingNotificationsCount})`
+                : 'Arkadaşlar'}
+            </span>
           </button>
           <button
             type="button"
@@ -1969,6 +1951,7 @@ export function App() {
         open={settingsOpen}
         settings={settings}
         onChange={handleSettingsChange}
+        onOpenInfo={(topic) => setInfoTopic(topic)}
         onClose={() => setSettingsOpen(false)}
       />
 
