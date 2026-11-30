@@ -52,6 +52,7 @@ import {
 } from './types/online';
 import { EnrichedCandidate, maiaEngine, MaiaLoadState } from './engine/maiaEngine';
 import { AppSettings, loadSettings, saveSettings } from './types/settings';
+import { CapturedGroup, computeCapturedSummary } from './utils/captured';
 import { soundEngine } from './utils/sound';
 
 type GameStatus = 'PLAYING' | 'GAME_OVER';
@@ -81,23 +82,6 @@ interface GameResult {
   title: string;
   reason: string;
 }
-
-const PIECE_WORTH: Record<PieceSymbol, number> = {
-  p: 1,
-  n: 3,
-  b: 3,
-  r: 5,
-  q: 9,
-  k: 0,
-};
-
-const STARTING_COUNTS: Record<Exclude<PieceSymbol, 'k'>, number> = {
-  q: 1,
-  r: 2,
-  b: 2,
-  n: 2,
-  p: 8,
-};
 
 function parseTimeControl(tc: TimeControlOption): { initialMs: number; incrementMs: number } | null {
   if (tc === 'untimed') return null;
@@ -133,44 +117,6 @@ function evaluateGameOver(chess: Chess): GameResult | null {
     return { winner: 'draw', title: 'Berabere', reason: 'Yetersiz Materyal' };
   }
   return { winner: 'draw', title: 'Berabere', reason: '50 Hamle Kuralı' };
-}
-
-function computeCapturedAndMaterial(fen: string) {
-  const chess = new Chess(fen);
-  const board = chess.board();
-  const onBoard: Record<Color, Record<PieceSymbol, number>> = {
-    w: { k: 0, q: 0, r: 0, b: 0, n: 0, p: 0 },
-    b: { k: 0, q: 0, r: 0, b: 0, n: 0, p: 0 },
-  };
-
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const sq = board[r][c];
-      if (sq) onBoard[sq.color][sq.type] += 1;
-    }
-  }
-
-  const capturedByWhite: PieceSymbol[] = [];
-  const capturedByBlack: PieceSymbol[] = [];
-  let whiteMat = 0;
-  let blackMat = 0;
-
-  (['q', 'r', 'b', 'n', 'p'] as Exclude<PieceSymbol, 'k'>[]).forEach((type) => {
-    whiteMat += onBoard.w[type] * PIECE_WORTH[type];
-    blackMat += onBoard.b[type] * PIECE_WORTH[type];
-
-    const missingBlack = Math.max(0, STARTING_COUNTS[type] - onBoard.b[type]);
-    for (let i = 0; i < missingBlack; i++) capturedByWhite.push(type);
-
-    const missingWhite = Math.max(0, STARTING_COUNTS[type] - onBoard.w[type]);
-    for (let i = 0; i < missingWhite; i++) capturedByBlack.push(type);
-  });
-
-  return {
-    capturedByWhite,
-    capturedByBlack,
-    whiteAdvantage: whiteMat - blackMat,
-  };
 }
 
 function replayMoveStrings(moveEntries: string[]): MoveRecord[] {
@@ -973,7 +919,7 @@ export function App() {
     return pairs.join(' ');
   }, [effectiveHistory]);
 
-  const material = useMemo(() => computeCapturedAndMaterial(displayedFen), [displayedFen]);
+  const material = useMemo(() => computeCapturedSummary(displayedFen), [displayedFen]);
 
   const latestMoves = useMemo(() => {
     const visibleMoves =
@@ -1067,14 +1013,148 @@ export function App() {
   const opponentColor: Color = humanColor === 'w' ? 'b' : 'w';
   const opponentOnline = isProfileOnline(opponentProfile);
 
+  const renderCapturedSide = (
+    label: string,
+    groups: CapturedGroup[],
+    pieceColor: Color,
+    advantage: number,
+    tone: 'gain' | 'loss',
+  ) => (
+    <div className="px-3 py-2 min-w-0">
+      <div className="flex items-center justify-between gap-2">
+        <span
+          className={`text-[11px] font-semibold tracking-wide truncate ${
+            tone === 'gain' ? 'text-emerald-300/90' : 'text-rose-300/85'
+          }`}
+        >
+          {label}
+        </span>
+        {advantage > 0 && (
+          <span
+            className={`text-[11px] font-mono-tabular font-semibold px-1.5 py-0.5 rounded leading-none shrink-0 ${
+              tone === 'gain'
+                ? 'text-emerald-300 bg-emerald-400/12'
+                : 'text-rose-300 bg-rose-400/12'
+            }`}
+          >
+            +{advantage}
+          </span>
+        )}
+      </div>
+
+      <div className="mt-1.5 flex items-center gap-2 flex-wrap min-h-[38px]">
+        {groups.length === 0 ? (
+          <span className="text-xs text-gray-500">Henüz taş yok</span>
+        ) : (
+          groups.map((item) => (
+            <div
+              key={item.type}
+              title={`${PIECE_NAMES_TR[item.type]} (${item.count})`}
+              className="flex flex-col items-center justify-center shrink-0"
+            >
+              <div className="w-6 h-6 rounded-md bg-[#6A7383]/80 border border-white/15 p-0.5 flex items-center justify-center">
+                <ChessPiece type={item.type} color={pieceColor} />
+              </div>
+              <span className="mt-0.5 text-[11px] font-mono-tabular font-semibold leading-none text-gray-200">
+                {item.count}
+              </span>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+
+  const renderCapturedTopBar = () => {
+    const isLocal = config.mode === 'local';
+    const showOpponentMeta = config.mode === 'online' || config.timeControl !== 'untimed';
+    const topClockMs = topColor === 'w' ? whiteTimeMs : blackTimeMs;
+    const isTopTurn =
+      effectiveStatus === 'PLAYING' &&
+      (config.mode !== 'online' || onlineGame?.status === 'playing') &&
+      liveTurn === topColor &&
+      reviewIndex === null;
+    const isOnlineOpponent =
+      config.mode === 'online' && topColor === opponentColor && Boolean(opponentUid);
+
+    const leftLabel = isLocal ? 'Beyaz Aldı' : 'Aldıkların';
+    const rightLabel = isLocal ? 'Siyah Aldı' : 'Kaptırdıkların';
+
+    const leftGroups = isLocal
+      ? material.capturedByWhite
+      : humanColor === 'w'
+        ? material.capturedByWhite
+        : material.capturedByBlack;
+    const rightGroups = isLocal
+      ? material.capturedByBlack
+      : humanColor === 'w'
+        ? material.capturedByBlack
+        : material.capturedByWhite;
+
+    const leftPieceColor: Color = isLocal ? 'b' : opponentColor;
+    const rightPieceColor: Color = isLocal ? 'w' : humanColor;
+
+    const myAdv = isLocal
+      ? material.whiteAdvantage
+      : humanColor === 'w'
+        ? material.whiteAdvantage
+        : -material.whiteAdvantage;
+    const leftAdv = myAdv > 0 ? myAdv : 0;
+    const rightAdv = myAdv < 0 ? -myAdv : 0;
+
+    return (
+      <div className="rounded-xl bg-[#1C2129] border border-white/8 overflow-hidden">
+        {showOpponentMeta && (
+          <div className="px-3 py-1.5 border-b border-white/8 bg-[#171B22] flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-semibold text-gray-200 truncate">
+                {getPlayerLabel(topColor)}
+              </span>
+              {isOnlineOpponent && (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      opponentOnline ? 'bg-emerald-400' : 'bg-gray-500'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className={opponentOnline ? 'text-emerald-400' : 'text-gray-400'}>
+                    {opponentOnline ? 'Çevrimiçi' : 'Çevrimdışı'}
+                  </span>
+                </span>
+              )}
+              {isTopTurn && (
+                <span className="font-medium text-amber-400 whitespace-nowrap">Sırada</span>
+              )}
+            </div>
+            {config.timeControl !== 'untimed' && (
+              <span
+                className={`px-2 py-0.5 rounded font-mono-tabular font-semibold border ${
+                  isTopTurn
+                    ? 'bg-amber-400/15 text-amber-300 border-amber-400/30'
+                    : 'bg-[#12151A] text-gray-300 border-white/8'
+                }`}
+              >
+                {formatClock(topClockMs)}
+              </span>
+            )}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 divide-x divide-white/8">
+          {renderCapturedSide(leftLabel, leftGroups, leftPieceColor, leftAdv, 'gain')}
+          {renderCapturedSide(rightLabel, rightGroups, rightPieceColor, rightAdv, 'loss')}
+        </div>
+      </div>
+    );
+  };
+
   const renderPlayerBar = (side: Color) => {
     const isTurn =
       effectiveStatus === 'PLAYING' &&
       (config.mode !== 'online' || onlineGame?.status === 'playing') &&
       liveTurn === side &&
       reviewIndex === null;
-    const captured = side === 'w' ? material.capturedByWhite : material.capturedByBlack;
-    const adv = side === 'w' ? material.whiteAdvantage : -material.whiteAdvantage;
     const clockMs = side === 'w' ? whiteTimeMs : blackTimeMs;
     const showClock = config.timeControl !== 'untimed';
     const isOnlineOpponent = config.mode === 'online' && side === opponentColor && Boolean(opponentUid);
@@ -1109,18 +1189,6 @@ export function App() {
                 </span>
               )}
             </div>
-            {(captured.length > 0 || adv > 0) && (
-              <div className="flex items-center gap-1 mt-0.5">
-                {captured.map((p, idx) => (
-                  <div key={`${p}-${idx}`} className="w-4 h-4 opacity-90">
-                    <ChessPiece type={p} color={side === 'w' ? 'b' : 'w'} />
-                  </div>
-                ))}
-                {adv > 0 && (
-                  <span className="text-xs font-mono-tabular text-gray-400 ml-1">+{adv}</span>
-                )}
-              </div>
-            )}
           </div>
         </div>
 
@@ -1263,7 +1331,7 @@ export function App() {
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,600px)_1fr] gap-5 lg:gap-8 items-start justify-center">
           {/* Board Column */}
           <div className="flex flex-col gap-2.5 w-full max-w-[600px] mx-auto lg:mx-0">
-            {renderPlayerBar(topColor)}
+            {renderCapturedTopBar()}
 
             <div className="relative">
               <ChessBoard
