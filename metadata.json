@@ -1,0 +1,5 @@
+{
+  "name": "Satranc",
+  "description": "A classic tournament chess application with local two-player mode, an adaptive minimax AI opponent, move history inspection, and timed play.",
+  "requestFramePermissions": []
+}
