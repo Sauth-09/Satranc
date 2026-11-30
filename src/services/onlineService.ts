@@ -72,10 +72,13 @@ export async function ensureUserProfile(user: User): Promise<PublicProfile> {
   }
 
   if (existingPrivate && existingPublic) {
+    const resolvedDisplayName = existingPublic.displayName?.trim()
+      ? existingPublic.displayName.trim().slice(0, 60)
+      : displayName;
     try {
       const batch = writeBatch(db);
       batch.update(doc(db, 'publicProfiles', uid), {
-        displayName,
+        displayName: resolvedDisplayName,
         photoUrl,
         isOnline: true,
         lastSeenAt: serverTimestamp(),
@@ -94,7 +97,7 @@ export async function ensureUserProfile(user: User): Promise<PublicProfile> {
 
     return {
       ...existingPublic,
-      displayName,
+      displayName: resolvedDisplayName,
       photoUrl,
       isOnline: true,
     };
@@ -176,6 +179,40 @@ export async function updatePresence(profile: PublicProfile, isOnline: boolean):
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+}
+
+export async function updateProfileDisplayName(
+  profile: PublicProfile,
+  rawName: string,
+): Promise<string> {
+  const clean = rawName.trim();
+  if (clean.length < 1) {
+    throw new Error('Lütfen en az 1 karakterlik bir görünen ad girin.');
+  }
+  if (clean.length > 60) {
+    throw new Error('Görünen ad en fazla 60 karakter olabilir.');
+  }
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'publicProfiles', profile.uid), {
+    displayName: clean,
+    isOnline: true,
+    lastSeenAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  if (/^[A-Z2-9]{6}$/.test(profile.friendCode)) {
+    batch.update(doc(db, 'friendCodes', profile.friendCode), {
+      displayName: clean,
+    });
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `publicProfiles/${profile.uid}`);
+  }
+
+  return clean;
 }
 
 export async function sendFriendRequestByCode(

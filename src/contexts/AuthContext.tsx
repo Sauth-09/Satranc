@@ -2,12 +2,13 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
-import { ensureUserProfile, updatePresence } from '../services/onlineService';
+import { ensureUserProfile, updatePresence, updateProfileDisplayName } from '../services/onlineService';
 import {
   FriendEntry,
   FriendRequestDoc,
   GameInviteDoc,
   isProfileOnline,
+  OnlineGameDoc,
   PublicProfile,
 } from '../types/online';
 
@@ -22,9 +23,11 @@ interface AuthContextValue {
   incomingRequests: FriendRequestDoc[];
   outgoingRequests: FriendRequestDoc[];
   incomingInvites: GameInviteDoc[];
+  myOnlineGames: OnlineGameDoc[];
   isFriendOnline: (uid: string) => boolean;
   signInWithGoogle: () => Promise<boolean>;
   signOutUser: () => Promise<void>;
+  updateDisplayName: (nextName: string) => Promise<string>;
   clearAuthError: () => void;
 }
 
@@ -42,6 +45,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [incomingRequests, setIncomingRequests] = useState<FriendRequestDoc[]>([]);
   const [outgoingRequests, setOutgoingRequests] = useState<FriendRequestDoc[]>([]);
   const [incomingInvites, setIncomingInvites] = useState<GameInviteDoc[]>([]);
+  const [myOnlineGames, setMyOnlineGames] = useState<OnlineGameDoc[]>([]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
@@ -53,6 +57,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIncomingRequests([]);
         setOutgoingRequests([]);
         setIncomingInvites([]);
+        setMyOnlineGames([]);
         setAuthReady(true);
         return;
       }
@@ -132,12 +137,68 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       (error) => handleFirestoreError(error, OperationType.LIST, 'gameInvites'),
     );
 
+    const whiteMap = new Map<string, OnlineGameDoc>();
+    const blackMap = new Map<string, OnlineGameDoc>();
+    const hostMap = new Map<string, OnlineGameDoc>();
+
+    const syncMergedGames = () => {
+      const merged = new Map<string, OnlineGameDoc>();
+      for (const [id, g] of whiteMap) merged.set(id, g);
+      for (const [id, g] of blackMap) merged.set(id, g);
+      for (const [id, g] of hostMap) merged.set(id, g);
+      const list = Array.from(merged.values()).sort(
+        (a, b) =>
+          (b.updatedAt?.toMillis() ?? b.createdAt?.toMillis() ?? 0) -
+          (a.updatedAt?.toMillis() ?? a.createdAt?.toMillis() ?? 0),
+      );
+      setMyOnlineGames(list);
+    };
+
+    const unsubWhiteGames = onSnapshot(
+      query(collection(db, 'games'), where('whiteUid', '==', uid)),
+      (snap) => {
+        whiteMap.clear();
+        for (const d of snap.docs) {
+          whiteMap.set(d.id, { id: d.id, ...(d.data() as Omit<OnlineGameDoc, 'id'>) });
+        }
+        syncMergedGames();
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'games'),
+    );
+
+    const unsubBlackGames = onSnapshot(
+      query(collection(db, 'games'), where('blackUid', '==', uid)),
+      (snap) => {
+        blackMap.clear();
+        for (const d of snap.docs) {
+          blackMap.set(d.id, { id: d.id, ...(d.data() as Omit<OnlineGameDoc, 'id'>) });
+        }
+        syncMergedGames();
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'games'),
+    );
+
+    const unsubHostGames = onSnapshot(
+      query(collection(db, 'games'), where('hostUid', '==', uid)),
+      (snap) => {
+        hostMap.clear();
+        for (const d of snap.docs) {
+          hostMap.set(d.id, { id: d.id, ...(d.data() as Omit<OnlineGameDoc, 'id'>) });
+        }
+        syncMergedGames();
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'games'),
+    );
+
     return () => {
       unsubProfile();
       unsubFriends();
       unsubInReq();
       unsubOutReq();
       unsubInvites();
+      unsubWhiteGames();
+      unsubBlackGames();
+      unsubHostGames();
     };
   }, [user]);
 
@@ -231,6 +292,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await signOut(auth);
   }, [profile]);
 
+  const updateDisplayName = useCallback(
+    async (nextName: string): Promise<string> => {
+      if (!profile) {
+        throw new Error('Görünen ad güncellemek için giriş yapmalısınız.');
+      }
+      const saved = await updateProfileDisplayName(profile, nextName);
+      setProfile((prev) => (prev ? { ...prev, displayName: saved } : prev));
+      return saved;
+    },
+    [profile],
+  );
+
   const isFriendOnline = useCallback(
     (uid: string) => isProfileOnline(friendProfiles[uid]),
     [friendProfiles],
@@ -248,9 +321,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       incomingRequests,
       outgoingRequests,
       incomingInvites,
+      myOnlineGames,
       isFriendOnline,
       signInWithGoogle,
       signOutUser,
+      updateDisplayName,
       clearAuthError: () => setAuthError(null),
     }),
     [
@@ -261,11 +336,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       incomingInvites,
       incomingRequests,
       isFriendOnline,
+      myOnlineGames,
       outgoingRequests,
       profile,
       signInWithGoogle,
       signOutUser,
       signingIn,
+      updateDisplayName,
       user,
     ],
   );

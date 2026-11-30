@@ -17,6 +17,10 @@ import {
   ArrowRight,
   MessageCircle,
   Share2,
+  Home,
+  Gamepad2,
+  User as UserIcon,
+  ArrowLeft,
 } from 'lucide-react';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { MoveWdl } from 'maia3-js/web';
@@ -29,6 +33,10 @@ import { DetailedInfoPanel } from './components/DetailedInfoPanel';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { FriendsModal } from './components/FriendsModal';
+import { FriendsPanel } from './components/FriendsPanel';
+import { HomeView } from './components/HomeView';
+import { MyGamesView } from './components/MyGamesView';
+import { ProfileView } from './components/ProfileView';
 import { OnlineChatPanel } from './components/OnlineChatPanel';
 import { InviteToast } from './components/InviteToast';
 import { useAuth } from './contexts/AuthContext';
@@ -50,23 +58,35 @@ import {
   OnlineGameDoc,
   PublicProfile,
 } from './types/online';
+import {
+  LocalGameResult,
+  LocalGameSlot,
+  MoveRecord,
+  PlayerStatsSummary,
+} from './types/localGames';
 import { EnrichedCandidate, maiaEngine, MaiaLoadState } from './engine/maiaEngine';
 import { AppSettings, loadSettings, saveSettings } from './types/settings';
 import { CapturedGroup, computeCapturedSummary } from './utils/captured';
+import {
+  buildUnifiedActiveGames,
+  computeOnlineStats,
+  createLocalGameId,
+  deleteLocalGame,
+  loadGuestDisplayName,
+  loadLocalGames,
+  loadLocalStats,
+  mergeStats,
+  recordLocalBotResult,
+  saveGuestDisplayName,
+  UnifiedGameCardItem,
+  upsertLocalGame,
+} from './utils/localGamesStorage';
 import { soundEngine } from './utils/sound';
 
+type AppScreen = 'home' | 'games' | 'friends' | 'profile' | 'play';
 type GameStatus = 'PLAYING' | 'GAME_OVER';
 type PanelTab = 'moves' | 'chat' | 'details';
-
-interface MoveRecord {
-  san: string;
-  uci: string;
-  from: Square;
-  to: Square;
-  fenAfter: string;
-  color: Color;
-  piece: PieceSymbol;
-}
+type GameResult = LocalGameResult;
 
 const PIECE_NAMES_TR: Record<PieceSymbol, string> = {
   p: 'Piyon',
@@ -76,12 +96,6 @@ const PIECE_NAMES_TR: Record<PieceSymbol, string> = {
   q: 'Vezir',
   k: 'Şah',
 };
-
-interface GameResult {
-  winner: Color | 'draw';
-  title: string;
-  reason: string;
-}
 
 function parseTimeControl(tc: TimeControlOption): { initialMs: number; incrementMs: number } | null {
   if (tc === 'untimed') return null;
@@ -170,16 +184,36 @@ function setRoomCodeInUrl(code: string | null) {
   }
 }
 
+function hasAutostartInUrl(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).get('autostart') === '1';
+  } catch {
+    return false;
+  }
+}
+
 export function App() {
   const {
     user,
     profile,
     authReady,
     signingIn,
+    friends,
     incomingRequests,
     incomingInvites,
+    myOnlineGames,
+    isFriendOnline,
     signInWithGoogle,
   } = useAuth();
+
+  const [screen, setScreen] = useState<AppScreen>(() => (hasAutostartInUrl() ? 'play' : 'home'));
+  const [localGames, setLocalGames] = useState<LocalGameSlot[]>(() => loadLocalGames());
+  const [localStats, setLocalStats] = useState<PlayerStatsSummary>(() => loadLocalStats());
+  const [guestName, setGuestName] = useState<string>(() => loadGuestDisplayName());
+  const [activeLocalGameId, setActiveLocalGameId] = useState<string | null>(null);
+  const activeLocalCreatedAtRef = useRef<number>(Date.now());
+  const whiteTimeMsRef = useRef<number>(0);
+  const blackTimeMsRef = useRef<number>(0);
 
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [config, setConfig] = useState<GameConfig>(() => ({
@@ -254,12 +288,13 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (config.mode === 'bot') {
+    if (screen === 'play' && config.mode === 'bot') {
       maiaEngine.ensureLoaded().catch(() => {});
     }
-  }, [config.mode]);
+  }, [config.mode, screen]);
 
   const enterOnlineGame = useCallback((gameId: string, tc: TimeControlOption) => {
+    setActiveLocalGameId(null);
     setOnlineGameId(gameId);
     setOnlineGame(null);
     setOpponentProfile(null);
@@ -280,6 +315,7 @@ export function App() {
       mode: 'online',
       timeControl: tc,
     }));
+    setScreen('play');
   }, []);
 
   // Auto-join room from URL ?oda=... once authenticated
@@ -518,6 +554,79 @@ export function App() {
     return { from: effectiveHistory[idx].from, to: effectiveHistory[idx].to };
   }, [effectiveHistory, reviewIndex]);
 
+  // Keep clock refs synced for local game persistence without 100ms storage writes
+  useEffect(() => {
+    whiteTimeMsRef.current = whiteTimeMs;
+    blackTimeMsRef.current = blackTimeMs;
+  }, [blackTimeMs, whiteTimeMs]);
+
+  // Persist active local/bot game slot whenever moves/status/result change
+  useEffect(() => {
+    if (config.mode === 'online' || !activeLocalGameId) return;
+    if (history.length === 0 && status !== 'GAME_OVER') return;
+
+    const existingSlot = loadLocalGames().find((g) => g.id === activeLocalGameId);
+    const slot: LocalGameSlot = {
+      id: activeLocalGameId,
+      mode: config.mode === 'local' ? 'local' : 'bot',
+      humanColor,
+      maiaElo: config.maiaElo,
+      timeControl: config.timeControl,
+      fen,
+      moves: history,
+      whiteTimeMs: whiteTimeMsRef.current,
+      blackTimeMs: blackTimeMsRef.current,
+      status,
+      result,
+      countedInStats: existingSlot?.countedInStats ?? false,
+      createdAt: existingSlot?.createdAt ?? activeLocalCreatedAtRef.current,
+      updatedAt: Date.now(),
+    };
+
+    const nextList = upsertLocalGame(slot);
+    if (status === 'GAME_OVER' && slot.mode === 'bot' && result && !slot.countedInStats) {
+      const { stats: nextStats } = recordLocalBotResult(slot);
+      setLocalStats(nextStats);
+      setLocalGames(loadLocalGames());
+    } else {
+      setLocalGames(nextList);
+    }
+  }, [
+    activeLocalGameId,
+    config.maiaElo,
+    config.mode,
+    config.timeControl,
+    fen,
+    history,
+    humanColor,
+    result,
+    status,
+  ]);
+
+  const flushActiveLocalClocks = useCallback(() => {
+    if (config.mode === 'online' || !activeLocalGameId) return;
+    const existingSlot = loadLocalGames().find((g) => g.id === activeLocalGameId);
+    if (!existingSlot) return;
+    const updated = upsertLocalGame({
+      ...existingSlot,
+      whiteTimeMs: whiteTimeMsRef.current,
+      blackTimeMs: blackTimeMsRef.current,
+      updatedAt: Date.now(),
+    });
+    setLocalGames(updated);
+  }, [activeLocalGameId, config.mode]);
+
+  const navigateToScreen = useCallback(
+    (nextScreen: AppScreen) => {
+      if (screen === 'play' && nextScreen !== 'play') {
+        flushActiveLocalClocks();
+      }
+      setReviewIndex(null);
+      setScreen(nextScreen);
+    },
+    [flushActiveLocalClocks, screen],
+  );
+
   const startNewGame = useCallback(
     (nextConfig: GameConfig) => {
       const resolvedHuman: Color =
@@ -531,6 +640,8 @@ export function App() {
 
       const fresh = new Chess();
       const tc = parseTimeControl(nextConfig.timeControl);
+      const now = Date.now();
+      const newLocalId = nextConfig.mode === 'online' ? null : createLocalGameId();
 
       const updatedSettings: AppSettings = {
         ...settings,
@@ -549,6 +660,8 @@ export function App() {
       setRoomCodeInUrl(null);
       if (activeTab === 'chat') setActiveTab('moves');
 
+      setActiveLocalGameId(newLocalId);
+      activeLocalCreatedAtRef.current = now;
       setConfig(nextConfig);
       setHumanColor(resolvedHuman);
       setFen(fresh.fen());
@@ -562,12 +675,83 @@ export function App() {
       setLastWdl(null);
       setLastCandidates([]);
       setWinChance(null);
-      setWhiteTimeMs(tc ? tc.initialMs : 0);
-      setBlackTimeMs(tc ? tc.initialMs : 0);
+      const initClock = tc ? tc.initialMs : 0;
+      whiteTimeMsRef.current = initClock;
+      blackTimeMsRef.current = initClock;
+      setWhiteTimeMs(initClock);
+      setBlackTimeMs(initClock);
       setNewGameOpen(false);
+      setScreen('play');
     },
     [activeTab, settings],
   );
+
+  const resumeLocalGame = useCallback(
+    (slot: LocalGameSlot) => {
+      setOnlineGameId(null);
+      setOnlineGame(null);
+      setOpponentProfile(null);
+      setChatMessages([]);
+      setUnreadChatCount(0);
+      setOnlineJoinError(null);
+      setRoomCodeInUrl(null);
+      if (activeTab === 'chat') setActiveTab('moves');
+
+      setActiveLocalGameId(slot.id);
+      activeLocalCreatedAtRef.current = slot.createdAt || Date.now();
+      setConfig({
+        mode: slot.mode,
+        maiaElo: slot.maiaElo,
+        playerColor: slot.humanColor,
+        timeControl: slot.timeControl,
+        boardTheme: settings.boardTheme,
+      });
+      setHumanColor(slot.humanColor);
+      setFen(slot.fen);
+      setHistory(slot.moves);
+      setReviewIndex(null);
+      setFlipped(slot.mode === 'bot' && slot.humanColor === 'b');
+      setStatus(slot.status);
+      setResult(slot.result);
+      setHintMove(null);
+      setBotThinking(false);
+      setLastWdl(null);
+      setLastCandidates([]);
+      setWinChance(null);
+      whiteTimeMsRef.current = slot.whiteTimeMs;
+      blackTimeMsRef.current = slot.blackTimeMs;
+      setWhiteTimeMs(slot.whiteTimeMs);
+      setBlackTimeMs(slot.blackTimeMs);
+      setScreen('play');
+    },
+    [activeTab, settings.boardTheme],
+  );
+
+  const handleResumeUnifiedGame = useCallback(
+    (item: UnifiedGameCardItem) => {
+      if (item.source === 'local' && item.localSlot) {
+        resumeLocalGame(item.localSlot);
+      } else if (item.source === 'online' && item.onlineGame) {
+        enterOnlineGame(item.onlineGame.id, item.onlineGame.timeControl);
+      }
+    },
+    [enterOnlineGame, resumeLocalGame],
+  );
+
+  const handleDeleteLocalGame = useCallback(
+    (gameId: string) => {
+      const next = deleteLocalGame(gameId);
+      setLocalGames(next);
+      if (activeLocalGameId === gameId) {
+        setActiveLocalGameId(null);
+      }
+    },
+    [activeLocalGameId],
+  );
+
+  const handleCancelOnlineRoom = useCallback((gameId: string) => {
+    void cancelWaitingRoom(gameId).catch(() => {});
+  }, []);
 
   const commitMove = useCallback(
     (from: Square, to: Square, promotion: PieceSymbol = 'q'): boolean => {
@@ -679,6 +863,7 @@ export function App() {
 
   // Bot turn execution
   useEffect(() => {
+    if (screen !== 'play') return;
     if (status !== 'PLAYING') return;
     if (config.mode !== 'bot') return;
     if (liveTurn === humanColor) return;
@@ -722,6 +907,7 @@ export function App() {
     history,
     humanColor,
     liveTurn,
+    screen,
     settings.botDelayMs,
     settings.maiaElo,
     settings.temperature,
@@ -730,6 +916,7 @@ export function App() {
 
   // Local/Bot clock ticking
   useEffect(() => {
+    if (screen !== 'play') return;
     if (config.mode === 'online') return;
     if (status !== 'PLAYING') return;
     if (config.timeControl === 'untimed') return;
@@ -760,7 +947,7 @@ export function App() {
     }, 100);
 
     return () => window.clearInterval(interval);
-  }, [config.mode, config.timeControl, history.length, liveTurn, settings.soundAlerts, status]);
+  }, [config.mode, config.timeControl, history.length, liveTurn, screen, settings.soundAlerts, status]);
 
   // Online clock ticking derived from server timestamps
   useEffect(() => {
@@ -1013,6 +1200,36 @@ export function App() {
   const opponentColor: Color = humanColor === 'w' ? 'b' : 'w';
   const opponentOnline = isProfileOnline(opponentProfile);
 
+  const activeGames = useMemo(
+    () => buildUnifiedActiveGames(localGames, myOnlineGames, user?.uid ?? null),
+    [localGames, myOnlineGames, user?.uid],
+  );
+  const finishedLocalGames = useMemo(
+    () => localGames.filter((g) => g.status === 'GAME_OVER'),
+    [localGames],
+  );
+  const finishedOnlineGames = useMemo(
+    () => myOnlineGames.filter((g) => g.status === 'finished' && Boolean(g.winner)),
+    [myOnlineGames],
+  );
+  const onlineStats = useMemo(
+    () => computeOnlineStats(myOnlineGames, user?.uid ?? null),
+    [myOnlineGames, user?.uid],
+  );
+  const totalStats = useMemo(
+    () => mergeStats(localStats, onlineStats),
+    [localStats, onlineStats],
+  );
+  const effectiveDisplayName = user && profile ? profile.displayName : guestName;
+  const onlineFriendsCount = useMemo(
+    () => friends.filter((f) => isFriendOnline(f.friendUid)).length,
+    [friends, isFriendOnline],
+  );
+  const myTurnGamesCount = useMemo(
+    () => activeGames.filter((g) => g.isMyTurn).length,
+    [activeGames],
+  );
+
   const renderCapturedSide = (
     label: string,
     groups: CapturedGroup[],
@@ -1212,29 +1429,40 @@ export function App() {
       {/* 3-Zone Top Bar */}
       <header className="border-b border-white/8 bg-[#12151A]">
         <div className="max-w-[1200px] mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-8">
-          <a
-            href="#top"
-            onClick={(e) => {
-              e.preventDefault();
-              setReviewIndex(null);
-            }}
-            className="font-display text-xl sm:text-2xl font-bold tracking-tight text-gray-100 whitespace-nowrap shrink-0"
+          <button
+            type="button"
+            onClick={() => navigateToScreen('home')}
+            className="inline-flex items-center gap-1.5 font-display text-xl sm:text-2xl font-bold tracking-tight text-gray-100 hover:text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Satranç
-          </a>
+            {screen === 'play' && <ArrowLeft className="w-4 h-4 md:hidden text-gray-400" />}
+            <span>Satranç</span>
+          </button>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-gray-400">
             <button
               type="button"
-              onClick={() => setReviewIndex(null)}
-              className="hover:text-gray-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => navigateToScreen('home')}
+              className={`transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                screen === 'home' ? 'text-amber-300 font-semibold' : 'hover:text-gray-100'
+              }`}
             >
-              Oyna
+              Ana Sayfa
             </button>
             <button
               type="button"
-              onClick={() => setFriendsOpen(true)}
-              className="hover:text-gray-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => navigateToScreen('games')}
+              className={`transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                screen === 'games' ? 'text-amber-300 font-semibold' : 'hover:text-gray-100'
+              }`}
+            >
+              {activeGames.length > 0 ? `Oyunlarım (${activeGames.length})` : 'Oyunlarım'}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToScreen('friends')}
+              className={`transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                screen === 'friends' ? 'text-amber-300 font-semibold' : 'hover:text-gray-100'
+              }`}
             >
               {pendingNotificationsCount > 0
                 ? `Arkadaşlar (${pendingNotificationsCount})`
@@ -1242,17 +1470,12 @@ export function App() {
             </button>
             <button
               type="button"
-              onClick={() => setInfoTopic('rules')}
-              className="hover:text-gray-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => navigateToScreen('profile')}
+              className={`transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                screen === 'profile' ? 'text-amber-300 font-semibold' : 'hover:text-gray-100'
+              }`}
             >
-              Kurallar
-            </button>
-            <button
-              type="button"
-              onClick={() => setInfoTopic('notation')}
-              className="hover:text-gray-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Notasyon
+              Profilim
             </button>
             <button
               type="button"
@@ -1279,8 +1502,12 @@ export function App() {
         </div>
       </header>
 
-      {/* Main Chess Arena */}
-      <main className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-4 sm:py-7">
+      {/* Main Content Shell */}
+      <main
+        className={`flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-4 sm:py-7 ${
+          screen !== 'play' ? 'pb-24 md:pb-8' : ''
+        }`}
+      >
         {/* Pending Room Link Banner when not yet signed in */}
         {authReady && pendingRoomCode && (!user || !profile) && (
           <div className="mb-5 p-4 rounded-xl bg-[#1C2129] border border-amber-400/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1328,7 +1555,92 @@ export function App() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,600px)_1fr] gap-5 lg:gap-8 items-start justify-center">
+        {screen === 'home' && (
+          <HomeView
+            displayName={effectiveDisplayName}
+            isSignedIn={Boolean(user && profile)}
+            activeGames={activeGames}
+            friendsCount={friends.length}
+            onlineFriendsCount={onlineFriendsCount}
+            pendingNotificationsCount={pendingNotificationsCount}
+            totalStats={totalStats}
+            onNewGame={() => {
+              setInviteFriendTarget(null);
+              setNewGameOpen(true);
+            }}
+            onOpenGames={() => navigateToScreen('games')}
+            onOpenFriends={() => navigateToScreen('friends')}
+            onOpenProfile={() => navigateToScreen('profile')}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenShare={() => setShareOpen(true)}
+            onResumeGame={handleResumeUnifiedGame}
+          />
+        )}
+
+        {screen === 'games' && (
+          <MyGamesView
+            activeGames={activeGames}
+            finishedLocalGames={finishedLocalGames}
+            finishedOnlineGames={finishedOnlineGames}
+            currentUid={user?.uid ?? null}
+            isSignedIn={Boolean(user && profile)}
+            onNewGame={() => {
+              setInviteFriendTarget(null);
+              setNewGameOpen(true);
+            }}
+            onResumeGame={handleResumeUnifiedGame}
+            onReviewLocalGame={resumeLocalGame}
+            onReviewOnlineGame={(game) => enterOnlineGame(game.id, game.timeControl)}
+            onDeleteLocalGame={handleDeleteLocalGame}
+            onCancelOnlineRoom={handleCancelOnlineRoom}
+            onSignIn={() => void signInWithGoogle()}
+          />
+        )}
+
+        {screen === 'friends' && (
+          <div className="max-w-2xl mx-auto space-y-5">
+            <div>
+              <h1 className="font-display text-2xl font-bold text-gray-100">Arkadaşlar</h1>
+              <p className="text-xs text-gray-400 mt-0.5">
+                6 haneli arkadaş kodunla arkadaş ekle, gelen davetleri kabul et ve tek dokunuşla
+                maça davet gönder.
+              </p>
+            </div>
+            <div className="p-5 rounded-2xl bg-[#1C2129] border border-white/10">
+              <FriendsPanel
+                onInviteFriend={(friend) => {
+                  setInviteFriendTarget(friend);
+                  setNewGameOpen(true);
+                }}
+                onJoinedGame={(gameId) => {
+                  if (profile) {
+                    void joinOnlineRoom(gameId, profile)
+                      .then((g) => enterOnlineGame(g.id, g.timeControl))
+                      .catch(() => {});
+                  }
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {screen === 'profile' && (
+          <ProfileView
+            guestName={guestName}
+            onSaveGuestName={(nextName) => {
+              const saved = saveGuestDisplayName(nextName);
+              setGuestName(saved);
+              return saved;
+            }}
+            localBotStats={localStats}
+            onlineStats={onlineStats}
+            totalStats={totalStats}
+          />
+        )}
+
+        {screen === 'play' && (
+          <>
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,600px)_1fr] gap-5 lg:gap-8 items-start justify-center">
           {/* Board Column */}
           <div className="flex flex-col gap-2.5 w-full max-w-[600px] mx-auto lg:mx-0">
             {renderCapturedTopBar()}
@@ -1906,7 +2218,7 @@ export function App() {
           </aside>
         </div>
 
-        {/* Compact Bottom Bar (Arkadaşlar & Paylaş only) */}
+        {/* Compact Bottom Bar (Arkadaşlar & Paylaş only in Play view) */}
         <div className="mt-3 flex items-center justify-center gap-3 text-xs pb-1">
           <button
             type="button"
@@ -1929,7 +2241,77 @@ export function App() {
             <span>Paylaş</span>
           </button>
         </div>
+          </>
+        )}
       </main>
+
+      {/* Mobile Bottom Navigation Bar (Hub views) */}
+      {screen !== 'play' && (
+        <nav
+          aria-label="Ana gezinme"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 h-16 bg-[#171B22]/95 backdrop-blur-md border-t border-white/10 grid grid-cols-4"
+        >
+          <button
+            type="button"
+            onClick={() => navigateToScreen('home')}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+              screen === 'home' ? 'text-amber-300' : 'text-gray-400 active:text-gray-200'
+            }`}
+          >
+            <Home className="w-5 h-5" />
+            <span>Ana Sayfa</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateToScreen('games')}
+            className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+              screen === 'games' ? 'text-amber-300' : 'text-gray-400 active:text-gray-200'
+            }`}
+          >
+            <div className="relative">
+              <Gamepad2 className="w-5 h-5" />
+              {myTurnGamesCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-amber-400"
+                />
+              )}
+            </div>
+            <span>Oyunlarım</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateToScreen('friends')}
+            className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+              screen === 'friends' ? 'text-amber-300' : 'text-gray-400 active:text-gray-200'
+            }`}
+          >
+            <div className="relative">
+              <Users className="w-5 h-5" />
+              {pendingNotificationsCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-amber-400"
+                />
+              )}
+            </div>
+            <span>Arkadaşlar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigateToScreen('profile')}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+              screen === 'profile' ? 'text-amber-300' : 'text-gray-400 active:text-gray-200'
+            }`}
+          >
+            <UserIcon className="w-5 h-5" />
+            <span>Profilim</span>
+          </button>
+        </nav>
+      )}
 
       {shareOpen && (
         <div
