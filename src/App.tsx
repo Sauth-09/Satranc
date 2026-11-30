@@ -25,6 +25,7 @@ import { InfoModal, InfoTopic } from './components/InfoModal';
 import { SettingsModal } from './components/SettingsModal';
 import { DetailedInfoPanel } from './components/DetailedInfoPanel';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { FriendsModal } from './components/FriendsModal';
 import { OnlineChatPanel } from './components/OnlineChatPanel';
 import { InviteToast } from './components/InviteToast';
@@ -1120,14 +1121,14 @@ export function App() {
     <div className="min-h-screen flex flex-col bg-[#12151A] text-gray-100">
       {/* 3-Zone Top Bar */}
       <header className="border-b border-white/8 bg-[#12151A]">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-8">
+        <div className="max-w-[1200px] mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-8">
           <a
             href="#top"
             onClick={(e) => {
               e.preventDefault();
               setReviewIndex(null);
             }}
-            className="font-display text-2xl font-bold tracking-tight text-gray-100 whitespace-nowrap shrink-0"
+            className="font-display text-xl sm:text-2xl font-bold tracking-tight text-gray-100 whitespace-nowrap shrink-0"
           >
             Satranç
           </a>
@@ -1172,14 +1173,15 @@ export function App() {
             </button>
           </nav>
 
-          <div className="shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton />
             <button
               type="button"
               onClick={() => {
                 setInviteFriendTarget(null);
                 setNewGameOpen(true);
               }}
-              className="min-h-[40px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[38px] sm:min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Yeni Oyun
             </button>
