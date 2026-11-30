@@ -12,7 +12,10 @@ import {
   ChevronLast,
   Copy,
   Check,
+  Handshake,
+  Users,
 } from 'lucide-react';
+import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { MoveWdl } from 'maia3-js/web';
 import { ChessBoard } from './components/ChessBoard';
 import { ChessPiece } from './components/ChessPiece';
@@ -21,12 +24,34 @@ import { InfoModal, InfoTopic } from './components/InfoModal';
 import { SettingsModal } from './components/SettingsModal';
 import { DetailedInfoPanel } from './components/DetailedInfoPanel';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { FriendsModal } from './components/FriendsModal';
+import { OnlineChatPanel } from './components/OnlineChatPanel';
+import { InviteToast } from './components/InviteToast';
+import { useAuth } from './contexts/AuthContext';
+import { db, handleFirestoreError, OperationType } from './firebase';
+import {
+  cancelWaitingRoom,
+  claimTimeoutOnline,
+  joinOnlineRoom,
+  offerDrawOnline,
+  requestOrAcceptRematch,
+  resignOnline,
+  respondDrawOnline,
+  submitOnlineMove,
+} from './services/onlineService';
+import {
+  FriendEntry,
+  GameMessageDoc,
+  isProfileOnline,
+  OnlineGameDoc,
+  PublicProfile,
+} from './types/online';
 import { EnrichedCandidate, maiaEngine, MaiaLoadState } from './engine/maiaEngine';
 import { AppSettings, loadSettings, saveSettings } from './types/settings';
 import { soundEngine } from './utils/sound';
 
 type GameStatus = 'PLAYING' | 'GAME_OVER';
-type PanelTab = 'moves' | 'details';
+type PanelTab = 'moves' | 'chat' | 'details';
 
 interface MoveRecord {
   san: string;
@@ -134,7 +159,67 @@ function computeCapturedAndMaterial(fen: string) {
   };
 }
 
+function replayMoveStrings(moveEntries: string[]): MoveRecord[] {
+  const chess = new Chess();
+  const records: MoveRecord[] = [];
+  for (const entry of moveEntries) {
+    const [uci] = entry.split('|');
+    if (!uci || uci.length < 4) continue;
+    const from = uci.slice(0, 2) as Square;
+    const to = uci.slice(2, 4) as Square;
+    const promotion = uci.length > 4 ? (uci.slice(4, 5) as PieceSymbol) : undefined;
+    try {
+      const m = chess.move({ from, to, promotion });
+      records.push({
+        san: m.san,
+        uci,
+        from: m.from,
+        to: m.to,
+        fenAfter: chess.fen(),
+        color: m.color,
+      });
+    } catch {
+      break;
+    }
+  }
+  return records;
+}
+
+function getRoomCodeFromUrl(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('oda')?.trim();
+    return code && /^[a-zA-Z0-9_-]+$/.test(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+function setRoomCodeInUrl(code: string | null) {
+  try {
+    const url = new URL(window.location.href);
+    if (code) {
+      url.searchParams.set('oda', code);
+    } else {
+      url.searchParams.delete('oda');
+    }
+    window.history.replaceState({}, '', url.toString());
+  } catch {
+    // ignore history errors
+  }
+}
+
 export function App() {
+  const {
+    user,
+    profile,
+    authReady,
+    signingIn,
+    incomingRequests,
+    incomingInvites,
+    signInWithGoogle,
+  } = useAuth();
+
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [config, setConfig] = useState<GameConfig>(() => ({
     mode: 'bot',
@@ -163,6 +248,8 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<PanelTab>('moves');
   const [newGameOpen, setNewGameOpen] = useState<boolean>(false);
+  const [inviteFriendTarget, setInviteFriendTarget] = useState<FriendEntry | null>(null);
+  const [friendsOpen, setFriendsOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [infoTopic, setInfoTopic] = useState<InfoTopic>(null);
   const [copiedPgn, setCopiedPgn] = useState<boolean>(false);
@@ -170,9 +257,22 @@ export function App() {
   const [whiteTimeMs, setWhiteTimeMs] = useState<number>(0);
   const [blackTimeMs, setBlackTimeMs] = useState<number>(0);
 
+  // Online multiplayer state
+  const [pendingRoomCode, setPendingRoomCode] = useState<string | null>(() => getRoomCodeFromUrl());
+  const [onlineJoinError, setOnlineJoinError] = useState<string | null>(null);
+  const [onlineGameId, setOnlineGameId] = useState<string | null>(null);
+  const [onlineGame, setOnlineGame] = useState<OnlineGameDoc | null>(null);
+  const [opponentProfile, setOpponentProfile] = useState<PublicProfile | null>(null);
+  const [chatMessages, setChatMessages] = useState<GameMessageDoc[]>([]);
+  const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
+  const [copiedRoomLink, setCopiedRoomLink] = useState<boolean>(false);
+  const [rematchBusy, setRematchBusy] = useState<boolean>(false);
+
   const historyScrollRef = useRef<HTMLDivElement | null>(null);
-  const liveChess = useMemo(() => new Chess(fen), [fen]);
-  const liveTurn = liveChess.turn();
+  const prevOnlineMovesLenRef = useRef<number>(0);
+  const prevOnlineStatusRef = useRef<string | null>(null);
+  const prevChatLenRef = useRef<number>(0);
+  const timeoutClaimedForRef = useRef<string | null>(null);
 
   const handleSettingsChange = useCallback((next: AppSettings) => {
     setSettings(next);
@@ -198,19 +298,264 @@ export function App() {
     }
   }, [config.mode]);
 
+  const enterOnlineGame = useCallback((gameId: string, tc: TimeControlOption) => {
+    setOnlineGameId(gameId);
+    setOnlineGame(null);
+    setOpponentProfile(null);
+    setChatMessages([]);
+    setUnreadChatCount(0);
+    setReviewIndex(null);
+    setHintMove(null);
+    setBotThinking(false);
+    setOnlineJoinError(null);
+    setPendingRoomCode(null);
+    prevOnlineMovesLenRef.current = 0;
+    prevOnlineStatusRef.current = null;
+    prevChatLenRef.current = 0;
+    timeoutClaimedForRef.current = null;
+    setRoomCodeInUrl(gameId);
+    setConfig((prev) => ({
+      ...prev,
+      mode: 'online',
+      timeControl: tc,
+    }));
+  }, []);
+
+  // Auto-join room from URL ?oda=... once authenticated
+  useEffect(() => {
+    if (!authReady || !pendingRoomCode || !user || !profile) return;
+
+    let cancelled = false;
+    joinOnlineRoom(pendingRoomCode, profile)
+      .then((joined) => {
+        if (cancelled) return;
+        enterOnlineGame(joined.id, joined.timeControl);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setOnlineJoinError(err instanceof Error ? err.message : 'Odaya katılınamadı.');
+        setPendingRoomCode(null);
+        setRoomCodeInUrl(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, enterOnlineGame, pendingRoomCode, profile, user]);
+
+  // Subscribe to active online game document
+  useEffect(() => {
+    if (config.mode !== 'online' || !onlineGameId || !user || !profile) return;
+
+    const path = `games/${onlineGameId}`;
+    const unsubscribe = onSnapshot(
+      doc(db, 'games', onlineGameId),
+      (snap) => {
+        if (!snap.exists()) {
+          setOnlineJoinError('Oyun odası bulunamadı.');
+          return;
+        }
+        const data = { id: snap.id, ...(snap.data() as Omit<OnlineGameDoc, 'id'>) };
+        setOnlineGame(data);
+
+        const myColor: Color = data.whiteUid === profile.uid ? 'w' : 'b';
+        setHumanColor(myColor);
+        setConfig((prev) =>
+          prev.timeControl === data.timeControl ? prev : { ...prev, timeControl: data.timeControl },
+        );
+
+        // Set board orientation automatically when room first loads or flips seat
+        if (prevOnlineStatusRef.current === null) {
+          setFlipped(myColor === 'b');
+        }
+
+        // Sound effects on opponent moves or remote status changes
+        const prevLen = prevOnlineMovesLenRef.current;
+        if (data.moves.length > prevLen && prevLen >= 0 && prevOnlineStatusRef.current !== null) {
+          const lastEntry = data.moves[data.moves.length - 1];
+          const c = new Chess(data.fen);
+          if (data.status === 'finished') {
+            if (settings.soundAlerts) soundEngine.play('gameover');
+          } else if (c.inCheck()) {
+            if (settings.soundAlerts) soundEngine.play('check');
+          } else if (lastEntry?.includes('O-O')) {
+            if (settings.soundMove) soundEngine.play('castle');
+          } else if (lastEntry?.includes('x')) {
+            if (settings.soundMove) soundEngine.play('capture');
+          } else if (data.turn === myColor) {
+            if (settings.soundMove) soundEngine.play('move');
+          }
+        } else if (
+          prevOnlineStatusRef.current === 'playing' &&
+          data.status === 'finished' &&
+          settings.soundAlerts
+        ) {
+          soundEngine.play('gameover');
+        }
+
+        prevOnlineMovesLenRef.current = data.moves.length;
+        prevOnlineStatusRef.current = data.status;
+
+        // Auto-follow rematch room when opponent creates it
+        if (
+          data.status === 'finished' &&
+          data.rematchGameId &&
+          data.rematchGameId !== onlineGameId
+        ) {
+          joinOnlineRoom(data.rematchGameId, profile)
+            .then((nextGame) => {
+              enterOnlineGame(nextGame.id, nextGame.timeControl);
+            })
+            .catch(() => {});
+        }
+      },
+      (error) => handleFirestoreError(error, OperationType.GET, path),
+    );
+
+    return unsubscribe;
+  }, [
+    config.mode,
+    enterOnlineGame,
+    onlineGameId,
+    profile,
+    settings.soundAlerts,
+    settings.soundMove,
+    user,
+  ]);
+
+  // Subscribe to opponent's public profile for real-time online status indicator
+  const opponentUid = useMemo(() => {
+    if (!onlineGame || !profile) return null;
+    if (onlineGame.whiteUid === profile.uid) return onlineGame.blackUid || null;
+    if (onlineGame.blackUid === profile.uid) return onlineGame.whiteUid || null;
+    return null;
+  }, [onlineGame, profile]);
+
+  useEffect(() => {
+    if (config.mode !== 'online' || !opponentUid || !user) {
+      setOpponentProfile(null);
+      return;
+    }
+
+    const path = `publicProfiles/${opponentUid}`;
+    return onSnapshot(
+      doc(db, 'publicProfiles', opponentUid),
+      (snap) => {
+        if (snap.exists()) {
+          setOpponentProfile(snap.data() as PublicProfile);
+        }
+      },
+      (error) => handleFirestoreError(error, OperationType.GET, path),
+    );
+  }, [config.mode, opponentUid, user]);
+
+  // Subscribe to in-match quick chat messages
+  useEffect(() => {
+    if (
+      config.mode !== 'online' ||
+      !onlineGame ||
+      !profile ||
+      !onlineGame.whiteUid ||
+      !onlineGame.blackUid
+    ) {
+      return;
+    }
+
+    const seatField = onlineGame.whiteUid === profile.uid ? 'whiteUid' : 'blackUid';
+    const path = `games/${onlineGame.id}/messages`;
+    const q = query(collection(db, 'games', onlineGame.id, 'messages'), where(seatField, '==', profile.uid));
+
+    return onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<GameMessageDoc, 'id'>),
+        }));
+        list.sort(
+          (a, b) =>
+            (a.createdAt?.toMillis() ?? Number.MAX_SAFE_INTEGER) -
+            (b.createdAt?.toMillis() ?? Number.MAX_SAFE_INTEGER),
+        );
+        setChatMessages(list);
+
+        if (list.length > prevChatLenRef.current) {
+          const newCount = list.length - prevChatLenRef.current;
+          const newest = list[list.length - 1];
+          if (activeTab !== 'chat' && newest && newest.senderUid !== profile.uid) {
+            setUnreadChatCount((prev) => prev + newCount);
+          }
+        }
+        prevChatLenRef.current = list.length;
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, path),
+    );
+  }, [activeTab, config.mode, onlineGame, profile]);
+
+  useEffect(() => {
+    if (activeTab === 'chat') {
+      setUnreadChatCount(0);
+    }
+  }, [activeTab]);
+
+  // Derive active game state cleanly across bot/local vs online
+  const onlineHistory = useMemo(
+    () => (onlineGame ? replayMoveStrings(onlineGame.moves) : []),
+    [onlineGame],
+  );
+
+  const effectiveFen = config.mode === 'online' ? onlineGame?.fen ?? new Chess().fen() : fen;
+  const effectiveHistory = config.mode === 'online' ? onlineHistory : history;
+  const effectiveStatus: GameStatus =
+    config.mode === 'online'
+      ? onlineGame?.status === 'finished'
+        ? 'GAME_OVER'
+        : 'PLAYING'
+      : status;
+
+  const effectiveResult: GameResult | null = useMemo(() => {
+    if (config.mode !== 'online') return result;
+    if (!onlineGame || onlineGame.status !== 'finished') return null;
+    if (onlineGame.winner === 'draw') {
+      return { winner: 'draw', title: 'Berabere', reason: onlineGame.endReason || 'Beraberlik' };
+    }
+    if (onlineGame.winner === 'w') {
+      return {
+        winner: 'w',
+        title: `${onlineGame.whiteName || 'Beyaz'} Kazandı`,
+        reason: onlineGame.endReason || 'Oyun Bitti',
+      };
+    }
+    if (onlineGame.winner === 'b') {
+      return {
+        winner: 'b',
+        title: `${onlineGame.blackName || 'Siyah'} Kazandı`,
+        reason: onlineGame.endReason || 'Oyun Bitti',
+      };
+    }
+    return {
+      winner: 'draw',
+      title: 'Oda İptal Edildi',
+      reason: onlineGame.endReason || 'Oda kapatıldı',
+    };
+  }, [config.mode, onlineGame, result]);
+
+  const liveChess = useMemo(() => new Chess(effectiveFen), [effectiveFen]);
+  const liveTurn = liveChess.turn();
+
   const displayedFen =
     reviewIndex === null
-      ? fen
+      ? effectiveFen
       : reviewIndex === -1
         ? new Chess().fen()
-        : history[reviewIndex]?.fenAfter ?? fen;
+        : effectiveHistory[reviewIndex]?.fenAfter ?? effectiveFen;
 
   const displayedLastMove = useMemo(() => {
     if (reviewIndex === -1) return null;
-    const idx = reviewIndex === null ? history.length - 1 : reviewIndex;
-    if (idx < 0 || !history[idx]) return null;
-    return { from: history[idx].from, to: history[idx].to };
-  }, [history, reviewIndex]);
+    const idx = reviewIndex === null ? effectiveHistory.length - 1 : reviewIndex;
+    if (idx < 0 || !effectiveHistory[idx]) return null;
+    return { from: effectiveHistory[idx].from, to: effectiveHistory[idx].to };
+  }, [effectiveHistory, reviewIndex]);
 
   const startNewGame = useCallback(
     (nextConfig: GameConfig) => {
@@ -234,6 +579,15 @@ export function App() {
       setSettings(updatedSettings);
       saveSettings(updatedSettings);
 
+      setOnlineGameId(null);
+      setOnlineGame(null);
+      setOpponentProfile(null);
+      setChatMessages([]);
+      setUnreadChatCount(0);
+      setOnlineJoinError(null);
+      setRoomCodeInUrl(null);
+      if (activeTab === 'chat') setActiveTab('moves');
+
       setConfig(nextConfig);
       setHumanColor(resolvedHuman);
       setFen(fresh.fen());
@@ -251,12 +605,47 @@ export function App() {
       setBlackTimeMs(tc ? tc.initialMs : 0);
       setNewGameOpen(false);
     },
-    [settings],
+    [activeTab, settings],
   );
 
   const commitMove = useCallback(
     (from: Square, to: Square, promotion: PieceSymbol = 'q'): boolean => {
-      if (status !== 'PLAYING' || reviewIndex !== null) return false;
+      if (effectiveStatus !== 'PLAYING' || reviewIndex !== null) return false;
+
+      if (config.mode === 'online') {
+        if (!onlineGame || !profile || onlineGame.status !== 'playing') return false;
+        if (onlineGame.turn !== humanColor) return false;
+
+        const testChess = new Chess(onlineGame.fen);
+        let move: Move;
+        try {
+          move = testChess.move({ from, to, promotion });
+        } catch {
+          if (settings.soundMove) soundEngine.play('illegal');
+          return false;
+        }
+
+        if (testChess.isGameOver()) {
+          if (settings.soundAlerts) soundEngine.play('gameover');
+        } else if (testChess.inCheck()) {
+          if (settings.soundAlerts) soundEngine.play('check');
+        } else if (move.isKingsideCastle() || move.isQueensideCastle()) {
+          if (settings.soundMove) soundEngine.play('castle');
+        } else if (move.isCapture()) {
+          if (settings.soundMove) soundEngine.play('capture');
+        } else {
+          if (settings.soundMove) soundEngine.play('move');
+        }
+
+        void submitOnlineMove({
+          gameId: onlineGame.id,
+          uid: profile.uid,
+          from,
+          to,
+          promotion,
+        });
+        return true;
+      }
 
       const nextChess = new Chess(fen);
       let move: Move;
@@ -313,16 +702,20 @@ export function App() {
     [
       config.mode,
       config.timeControl,
+      effectiveStatus,
       fen,
       history.length,
+      humanColor,
+      onlineGame,
+      profile,
       reviewIndex,
       settings.autoFlipLocal,
       settings.soundAlerts,
       settings.soundMove,
-      status,
     ],
   );
 
+  // Bot turn execution
   useEffect(() => {
     if (status !== 'PLAYING') return;
     if (config.mode !== 'bot') return;
@@ -373,7 +766,9 @@ export function App() {
     status,
   ]);
 
+  // Local/Bot clock ticking
   useEffect(() => {
+    if (config.mode === 'online') return;
     if (status !== 'PLAYING') return;
     if (config.timeControl === 'untimed') return;
     if (history.length === 0) return;
@@ -403,15 +798,63 @@ export function App() {
     }, 100);
 
     return () => window.clearInterval(interval);
-  }, [config.timeControl, history.length, liveTurn, settings.soundAlerts, status]);
+  }, [config.mode, config.timeControl, history.length, liveTurn, settings.soundAlerts, status]);
+
+  // Online clock ticking derived from server timestamps
+  useEffect(() => {
+    if (config.mode !== 'online' || !onlineGame) return;
+
+    const updateClocks = () => {
+      if (onlineGame.timeControl === 'untimed') {
+        setWhiteTimeMs(0);
+        setBlackTimeMs(0);
+        return;
+      }
+
+      if (
+        onlineGame.status !== 'playing' ||
+        onlineGame.moves.length === 0 ||
+        !onlineGame.lastMoveAt
+      ) {
+        setWhiteTimeMs(onlineGame.whiteTimeMs);
+        setBlackTimeMs(onlineGame.blackTimeMs);
+        return;
+      }
+
+      const elapsed = Math.max(0, Date.now() - onlineGame.lastMoveAt.toMillis());
+      if (onlineGame.turn === 'w') {
+        const nextW = Math.max(0, onlineGame.whiteTimeMs - elapsed);
+        setWhiteTimeMs(nextW);
+        setBlackTimeMs(onlineGame.blackTimeMs);
+        if (nextW === 0 && timeoutClaimedForRef.current !== `${onlineGame.id}:w`) {
+          timeoutClaimedForRef.current = `${onlineGame.id}:w`;
+          void claimTimeoutOnline(onlineGame.id, 'w').catch(() => {});
+        }
+      } else {
+        const nextB = Math.max(0, onlineGame.blackTimeMs - elapsed);
+        setWhiteTimeMs(onlineGame.whiteTimeMs);
+        setBlackTimeMs(nextB);
+        if (nextB === 0 && timeoutClaimedForRef.current !== `${onlineGame.id}:b`) {
+          timeoutClaimedForRef.current = `${onlineGame.id}:b`;
+          void claimTimeoutOnline(onlineGame.id, 'b').catch(() => {});
+        }
+      }
+    };
+
+    updateClocks();
+    if (onlineGame.status !== 'playing' || onlineGame.timeControl === 'untimed') return;
+    const interval = window.setInterval(updateClocks, 100);
+    return () => window.clearInterval(interval);
+  }, [config.mode, onlineGame]);
 
   useEffect(() => {
     if (historyScrollRef.current && reviewIndex === null && activeTab === 'moves') {
       historyScrollRef.current.scrollTop = historyScrollRef.current.scrollHeight;
     }
-  }, [activeTab, history.length, reviewIndex]);
+  }, [activeTab, effectiveHistory.length, reviewIndex]);
 
   const handleUndo = () => {
+    if (config.mode === 'online') return;
     if (history.length === 0 || botThinking) return;
     const stepsBack = config.mode === 'bot' && liveTurn === humanColor && history.length >= 2 ? 2 : 1;
     const targetCount = Math.max(0, history.length - stepsBack);
@@ -427,6 +870,7 @@ export function App() {
   };
 
   const handleHint = async () => {
+    if (config.mode === 'online') return;
     if (status !== 'PLAYING' || reviewIndex !== null || botThinking) return;
     const priorMoves = history.map((m) => m.uci);
     const best = await maiaEngine.predictMove({
@@ -445,6 +889,11 @@ export function App() {
   };
 
   const handleResign = () => {
+    if (config.mode === 'online') {
+      if (!onlineGame || onlineGame.status !== 'playing') return;
+      void resignOnline(onlineGame.id, humanColor);
+      return;
+    }
     if (status !== 'PLAYING') return;
     const resigningColor: Color = config.mode === 'bot' ? humanColor : liveTurn;
     const winner: Color = resigningColor === 'w' ? 'b' : 'w';
@@ -457,16 +906,44 @@ export function App() {
     if (settings.soundAlerts) soundEngine.play('gameover');
   };
 
+  const handleOfferDraw = () => {
+    if (config.mode !== 'online' || !onlineGame || onlineGame.status !== 'playing') return;
+    if (onlineGame.drawOfferBy === humanColor) return;
+    void offerDrawOnline(onlineGame.id, humanColor);
+  };
+
+  const handleRematch = async () => {
+    if (!onlineGame || !profile || rematchBusy) return;
+    setRematchBusy(true);
+    try {
+      const nextGameId = await requestOrAcceptRematch(onlineGame, profile);
+      if (nextGameId) {
+        enterOnlineGame(nextGameId, onlineGame.timeControl);
+      }
+    } finally {
+      setRematchBusy(false);
+    }
+  };
+
+  const handleCopyRoomLink = () => {
+    if (!onlineGameId || !navigator.clipboard) return;
+    const shareUrl = `${window.location.origin}${window.location.pathname}?oda=${onlineGameId}`;
+    navigator.clipboard.writeText(shareUrl).then(() => {
+      setCopiedRoomLink(true);
+      window.setTimeout(() => setCopiedRoomLink(false), 1800);
+    });
+  };
+
   const pgnText = useMemo(() => {
     const pairs: string[] = [];
-    for (let i = 0; i < history.length; i += 2) {
+    for (let i = 0; i < effectiveHistory.length; i += 2) {
       const num = Math.floor(i / 2) + 1;
-      const wMove = history[i]?.san ?? '';
-      const bMove = history[i + 1]?.san ?? '';
+      const wMove = effectiveHistory[i]?.san ?? '';
+      const bMove = effectiveHistory[i + 1]?.san ?? '';
       pairs.push(bMove ? `${num}. ${wMove} ${bMove}` : `${num}. ${wMove}`);
     }
     return pairs.join(' ');
-  }, [history]);
+  }, [effectiveHistory]);
 
   const handleCopyPgn = () => {
     if (navigator.clipboard && pgnText) {
@@ -480,36 +957,62 @@ export function App() {
   const material = useMemo(() => computeCapturedAndMaterial(displayedFen), [displayedFen]);
 
   const movePairs = useMemo(() => {
-    const rows: { number: number; white?: MoveRecord & { idx: number }; black?: MoveRecord & { idx: number } }[] = [];
-    for (let i = 0; i < history.length; i += 2) {
+    const rows: {
+      number: number;
+      white?: MoveRecord & { idx: number };
+      black?: MoveRecord & { idx: number };
+    }[] = [];
+    for (let i = 0; i < effectiveHistory.length; i += 2) {
       rows.push({
         number: Math.floor(i / 2) + 1,
-        white: { ...history[i], idx: i },
-        black: history[i + 1] ? { ...history[i + 1], idx: i + 1 } : undefined,
+        white: { ...effectiveHistory[i], idx: i },
+        black: effectiveHistory[i + 1] ? { ...effectiveHistory[i + 1], idx: i + 1 } : undefined,
       });
     }
     return rows;
-  }, [history]);
+  }, [effectiveHistory]);
 
   const topColor: Color = flipped ? 'w' : 'b';
   const bottomColor: Color = flipped ? 'b' : 'w';
 
   const getPlayerLabel = (c: Color) => {
+    if (config.mode === 'online') {
+      if (!onlineGame) return c === 'w' ? 'Beyaz' : 'Siyah';
+      if (c === 'w') {
+        return onlineGame.whiteName
+          ? onlineGame.whiteUid === profile?.uid
+            ? `${onlineGame.whiteName} (Sen)`
+            : onlineGame.whiteName
+          : 'Rakip bekleniyor...';
+      }
+      return onlineGame.blackName
+        ? onlineGame.blackUid === profile?.uid
+          ? `${onlineGame.blackName} (Sen)`
+          : onlineGame.blackName
+        : 'Rakip bekleniyor...';
+    }
     if (config.mode === 'local') return c === 'w' ? 'Beyaz' : 'Siyah';
     if (c === humanColor) return 'Sen';
     return 'Bilgisayar';
   };
 
   const isBoardInteractive =
-    status === 'PLAYING' &&
+    effectiveStatus === 'PLAYING' &&
     reviewIndex === null &&
     !botThinking &&
-    (config.mode === 'local' || liveTurn === humanColor);
+    (config.mode === 'local' ||
+      (config.mode === 'bot' && liveTurn === humanColor) ||
+      (config.mode === 'online' &&
+        onlineGame?.status === 'playing' &&
+        liveTurn === humanColor));
 
-  const playerColorLimit = config.mode === 'bot' ? humanColor : null;
+  const playerColorLimit = config.mode === 'local' ? null : humanColor;
 
   const statusText = useMemo(() => {
-    if (result) return `${result.title} · ${result.reason}`;
+    if (effectiveResult) return `${effectiveResult.title} · ${effectiveResult.reason}`;
+    if (config.mode === 'online' && onlineGame?.status === 'waiting') {
+      return 'Rakip Bekleniyor';
+    }
     if (reviewIndex !== null) {
       return reviewIndex === -1
         ? 'Başlangıç Konumu'
@@ -524,14 +1027,33 @@ export function App() {
     const turnName = liveTurn === 'w' ? 'Sıra Beyazda' : 'Sıra Siyahta';
     const checkSuffix = liveChess.inCheck() ? ' · Şah' : '';
     return `${turnName}${checkSuffix}`;
-  }, [botThinking, liveChess, liveTurn, maiaProgress, maiaState, result, reviewIndex]);
+  }, [
+    botThinking,
+    config.mode,
+    effectiveResult,
+    liveChess,
+    liveTurn,
+    maiaProgress,
+    maiaState,
+    onlineGame?.status,
+    reviewIndex,
+  ]);
+
+  const pendingNotificationsCount = incomingRequests.length + incomingInvites.length;
+  const opponentColor: Color = humanColor === 'w' ? 'b' : 'w';
+  const opponentOnline = isProfileOnline(opponentProfile);
 
   const renderPlayerBar = (side: Color) => {
-    const isTurn = status === 'PLAYING' && liveTurn === side && reviewIndex === null;
+    const isTurn =
+      effectiveStatus === 'PLAYING' &&
+      (config.mode !== 'online' || onlineGame?.status === 'playing') &&
+      liveTurn === side &&
+      reviewIndex === null;
     const captured = side === 'w' ? material.capturedByWhite : material.capturedByBlack;
     const adv = side === 'w' ? material.whiteAdvantage : -material.whiteAdvantage;
     const clockMs = side === 'w' ? whiteTimeMs : blackTimeMs;
     const showClock = config.timeControl !== 'untimed';
+    const isOnlineOpponent = config.mode === 'online' && side === opponentColor && Boolean(opponentUid);
 
     return (
       <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-[#1C2129] border border-white/8">
@@ -540,10 +1062,23 @@ export function App() {
             <ChessPiece type="k" color={side} />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm font-semibold text-gray-100 truncate">
                 {getPlayerLabel(side)}
               </span>
+              {isOnlineOpponent && (
+                <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap">
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      opponentOnline ? 'bg-emerald-400' : 'bg-gray-500'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className={opponentOnline ? 'text-emerald-400' : 'text-gray-400'}>
+                    {opponentOnline ? 'Çevrimiçi' : 'Çevrimdışı'}
+                  </span>
+                </span>
+              )}
               {isTurn && (
                 <span className="text-xs font-medium text-amber-400 whitespace-nowrap">
                   Sırada
@@ -606,6 +1141,15 @@ export function App() {
             </button>
             <button
               type="button"
+              onClick={() => setFriendsOpen(true)}
+              className="hover:text-gray-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {pendingNotificationsCount > 0
+                ? `Arkadaşlar (${pendingNotificationsCount})`
+                : 'Arkadaşlar'}
+            </button>
+            <button
+              type="button"
               onClick={() => setInfoTopic('rules')}
               className="hover:text-gray-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -630,7 +1174,10 @@ export function App() {
           <div className="shrink-0">
             <button
               type="button"
-              onClick={() => setNewGameOpen(true)}
+              onClick={() => {
+                setInviteFriendTarget(null);
+                setNewGameOpen(true);
+              }}
               className="min-h-[40px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Yeni Oyun
@@ -641,6 +1188,53 @@ export function App() {
 
       {/* Main Chess Arena */}
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-4 sm:py-7">
+        {/* Pending Room Link Banner when not yet signed in */}
+        {authReady && pendingRoomCode && (!user || !profile) && (
+          <div className="mb-5 p-4 rounded-xl bg-[#1C2129] border border-amber-400/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-gray-100">
+                Online Maça Davet Edildiniz (Oda: {pendingRoomCode})
+              </p>
+              <p className="text-xs text-gray-400 mt-0.5">
+                Odaya katılıp hamle yapabilmek için Google hesabınızla giriş yapın.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={signingIn}
+                onClick={() => void signInWithGoogle()}
+                className="min-h-[44px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors cursor-pointer"
+              >
+                {signingIn ? 'Giriş Yapılıyor...' : 'Google ile Giriş Yap'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingRoomCode(null);
+                  setRoomCodeInUrl(null);
+                }}
+                className="min-h-[44px] px-3 py-2 text-xs font-medium text-gray-400 hover:text-white cursor-pointer"
+              >
+                Vazgeç
+              </button>
+            </div>
+          </div>
+        )}
+
+        {onlineJoinError && (
+          <div className="mb-5 p-4 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-between gap-3">
+            <p className="text-sm text-red-200">{onlineJoinError}</p>
+            <button
+              type="button"
+              onClick={() => setOnlineJoinError(null)}
+              className="text-xs font-medium text-red-300 hover:text-white cursor-pointer"
+            >
+              Kapat
+            </button>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,600px)_1fr] gap-5 lg:gap-8 items-start justify-center">
           {/* Board Column */}
           <div className="flex flex-col gap-2.5 w-full max-w-[600px] mx-auto lg:mx-0">
@@ -662,19 +1256,128 @@ export function App() {
                 onMove={commitMove}
               />
 
-              {status === 'GAME_OVER' && result && reviewIndex === null && (
-                <div className="mt-3 flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-[#1C2129] border border-amber-400/35">
-                  <div>
-                    <p className="font-display text-lg font-semibold text-gray-100">{result.title}</p>
-                    <p className="text-xs text-gray-400">{result.reason}</p>
+              {/* Waiting for opponent overlay card below board */}
+              {config.mode === 'online' && onlineGame?.status === 'waiting' && (
+                <div className="mt-3 p-4 rounded-xl bg-[#1C2129] border border-amber-400/35 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-gray-100">
+                        {onlineGame.invitedUid
+                          ? 'Arkadaşınızın katılması bekleniyor...'
+                          : 'Rakip katılması bekleniyor...'}
+                      </p>
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        Oda Kodu:{' '}
+                        <span className="font-mono-tabular font-semibold text-amber-300">
+                          {onlineGame.id}
+                        </span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void cancelWaitingRoom(onlineGame.id)}
+                      className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-gray-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition-colors cursor-pointer shrink-0"
+                    >
+                      İptal Et
+                    </button>
                   </div>
                   <button
                     type="button"
-                    onClick={() => startNewGame(config)}
-                    className="min-h-[44px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    onClick={handleCopyRoomLink}
+                    className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors cursor-pointer"
                   >
-                    Tekrar Oyna
+                    {copiedRoomLink ? (
+                      <Check className="w-4 h-4" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                    <span>
+                      {copiedRoomLink ? 'Oda Bağlantısı Kopyalandı' : 'Oda Bağlantısını Kopyala'}
+                    </span>
                   </button>
+                </div>
+              )}
+
+              {/* Draw Offer Card */}
+              {config.mode === 'online' &&
+                onlineGame?.status === 'playing' &&
+                onlineGame.drawOfferBy === opponentColor && (
+                  <div className="mt-3 p-4 rounded-xl bg-[#1C2129] border border-amber-400/35 flex items-center justify-between gap-3">
+                    <p className="text-sm font-medium text-gray-100">
+                      Rakip beraberlik teklif etti.
+                    </p>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void respondDrawOnline(onlineGame.id, true)}
+                        className="min-h-[40px] px-3.5 py-1.5 text-xs font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg cursor-pointer"
+                      >
+                        Kabul Et
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void respondDrawOnline(onlineGame.id, false)}
+                        className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-gray-300 hover:text-white bg-white/5 rounded-lg cursor-pointer"
+                      >
+                        Reddet
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+              {config.mode === 'online' &&
+                onlineGame?.status === 'playing' &&
+                onlineGame.drawOfferBy === humanColor && (
+                  <div className="mt-3 px-4 py-2.5 rounded-xl bg-[#1C2129] border border-white/10 text-xs text-gray-300">
+                    Beraberlik teklifiniz gönderildi; rakibin yanıtı bekleniyor.
+                  </div>
+                )}
+
+              {/* Game Over Card */}
+              {effectiveStatus === 'GAME_OVER' && effectiveResult && reviewIndex === null && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#1C2129] border border-amber-400/35">
+                  <div>
+                    <p className="font-display text-lg font-semibold text-gray-100">
+                      {effectiveResult.title}
+                    </p>
+                    <p className="text-xs text-gray-400">{effectiveResult.reason}</p>
+                  </div>
+
+                  {config.mode === 'online' && onlineGame ? (
+                    <div className="flex items-center gap-2">
+                      {onlineGame.whiteUid && onlineGame.blackUid && (
+                        <button
+                          type="button"
+                          disabled={
+                            rematchBusy || onlineGame.rematchRequestedBy === humanColor
+                          }
+                          onClick={() => void handleRematch()}
+                          className="min-h-[44px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          {onlineGame.rematchRequestedBy === humanColor
+                            ? 'Rövanş Bekleniyor...'
+                            : onlineGame.rematchRequestedBy === opponentColor
+                              ? 'Rövanşı Kabul Et'
+                              : 'Rövanş İste'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setNewGameOpen(true)}
+                        className="min-h-[44px] px-3.5 py-2 text-xs font-medium text-gray-200 bg-white/8 hover:bg-white/12 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        Yeni Oyun
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => startNewGame(config)}
+                      className="min-h-[44px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Tekrar Oyna
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -683,24 +1386,55 @@ export function App() {
 
             {/* Mobile Quick Action Bar */}
             <div className="grid grid-cols-5 gap-1 p-1.5 rounded-xl bg-[#1C2129] border border-white/8 lg:hidden">
-              <button
-                type="button"
-                onClick={handleUndo}
-                disabled={history.length === 0 || botThinking}
-                className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>Geri Al</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleHint}
-                disabled={status !== 'PLAYING' || reviewIndex !== null || botThinking}
-                className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
-              >
-                <Lightbulb className="w-4 h-4" />
-                <span>İpucu</span>
-              </button>
+              {config.mode === 'online' ? (
+                <button
+                  type="button"
+                  onClick={handleOfferDraw}
+                  disabled={
+                    onlineGame?.status !== 'playing' || onlineGame?.drawOfferBy === humanColor
+                  }
+                  className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
+                >
+                  <Handshake className="w-4 h-4" />
+                  <span>Beraberlik</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  disabled={history.length === 0 || botThinking}
+                  className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Geri Al</span>
+                </button>
+              )}
+
+              {config.mode === 'online' ? (
+                <button
+                  type="button"
+                  onClick={() => setFriendsOpen(true)}
+                  className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-white/10"
+                >
+                  <Users className="w-4 h-4" />
+                  <span>
+                    {pendingNotificationsCount > 0
+                      ? `Arkadaş (${pendingNotificationsCount})`
+                      : 'Arkadaşlar'}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleHint}
+                  disabled={status !== 'PLAYING' || reviewIndex !== null || botThinking}
+                  className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
+                >
+                  <Lightbulb className="w-4 h-4" />
+                  <span>İpucu</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setFlipped((f) => !f)}
@@ -709,15 +1443,21 @@ export function App() {
                 <ArrowUpDown className="w-4 h-4" />
                 <span>Çevir</span>
               </button>
+
               <button
                 type="button"
                 onClick={handleResign}
-                disabled={status !== 'PLAYING'}
+                disabled={
+                  config.mode === 'online'
+                    ? onlineGame?.status !== 'playing'
+                    : status !== 'PLAYING'
+                }
                 className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-red-500/15 disabled:opacity-35 disabled:pointer-events-none"
               >
                 <Flag className="w-4 h-4" />
                 <span>Pes Et</span>
               </button>
+
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
@@ -729,9 +1469,8 @@ export function App() {
             </div>
           </div>
 
-          {/* Side / Bottom Panel: Simple Moves by default + Detailed Info Tab */}
+          {/* Side / Bottom Panel */}
           <aside className="flex flex-col bg-[#1C2129] border border-white/8 rounded-xl overflow-hidden lg:min-h-[600px]">
-            {/* Clean Status & Segmented Tab Switch */}
             <div className="px-5 py-3.5 border-b border-white/8 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h1 className="text-base font-semibold text-gray-100 truncate">{statusText}</h1>
@@ -763,6 +1502,19 @@ export function App() {
                   >
                     Hamleler
                   </button>
+                  {config.mode === 'online' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('chat')}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                        activeTab === 'chat'
+                          ? 'bg-[#262C36] text-white shadow-sm'
+                          : 'text-gray-400 hover:text-gray-200'
+                      }`}
+                    >
+                      {unreadChatCount > 0 ? `Sohbet (${unreadChatCount})` : 'Sohbet'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setActiveTab('details')}
@@ -778,7 +1530,6 @@ export function App() {
               )}
             </div>
 
-            {/* Subtle model download progress only while downloading */}
             {config.mode === 'bot' && maiaState === 'loading' && (
               <div className="px-5 py-2 border-b border-white/8 bg-[#171B22]">
                 <div className="flex items-center justify-between text-xs text-gray-400 mb-1">
@@ -796,27 +1547,54 @@ export function App() {
 
             {/* Desktop Action Toolbar */}
             <div className="hidden lg:grid px-4 py-2.5 border-b border-white/8 grid-cols-5 gap-1.5">
-              <button
-                type="button"
-                onClick={handleUndo}
-                disabled={history.length === 0 || botThinking}
-                className="min-h-[42px] flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
-                title="Son hamleyi geri al"
-              >
-                <RotateCcw className="w-4 h-4" />
-                <span>Geri Al</span>
-              </button>
+              {config.mode === 'online' ? (
+                <button
+                  type="button"
+                  onClick={handleOfferDraw}
+                  disabled={
+                    onlineGame?.status !== 'playing' || onlineGame?.drawOfferBy === humanColor
+                  }
+                  className="min-h-[42px] flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+                  title="Beraberlik teklif et"
+                >
+                  <Handshake className="w-4 h-4" />
+                  <span>Beraberlik</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  disabled={history.length === 0 || botThinking}
+                  className="min-h-[42px] flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+                  title="Son hamleyi geri al"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Geri Al</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={handleHint}
-                disabled={status !== 'PLAYING' || reviewIndex !== null || botThinking}
-                className="min-h-[42px] flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
-                title="Hamle öner"
-              >
-                <Lightbulb className="w-4 h-4" />
-                <span>İpucu</span>
-              </button>
+              {config.mode === 'online' ? (
+                <button
+                  type="button"
+                  onClick={() => setFriendsOpen(true)}
+                  className="min-h-[42px] flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                  title="Arkadaşlar"
+                >
+                  <Users className="w-4 h-4" />
+                  <span>Arkadaşlar</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleHint}
+                  disabled={status !== 'PLAYING' || reviewIndex !== null || botThinking}
+                  className="min-h-[42px] flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+                  title="Hamle öner"
+                >
+                  <Lightbulb className="w-4 h-4" />
+                  <span>İpucu</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -831,7 +1609,11 @@ export function App() {
               <button
                 type="button"
                 onClick={handleResign}
-                disabled={status !== 'PLAYING'}
+                disabled={
+                  config.mode === 'online'
+                    ? onlineGame?.status !== 'playing'
+                    : status !== 'PLAYING'
+                }
                 className="min-h-[42px] flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-red-300 hover:bg-red-500/10 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
                 title="Pes et"
               >
@@ -850,11 +1632,13 @@ export function App() {
               </button>
             </div>
 
-            {activeTab === 'moves' ? (
+            {activeTab === 'chat' && config.mode === 'online' && onlineGame && profile ? (
+              <OnlineChatPanel game={onlineGame} profile={profile} messages={chatMessages} />
+            ) : activeTab === 'moves' ? (
               <>
                 <div className="px-5 py-2.5 border-b border-white/8 flex items-center justify-between">
                   <span className="text-xs font-semibold text-gray-400">Hamle Geçmişi</span>
-                  {history.length > 0 && (
+                  {effectiveHistory.length > 0 && (
                     <button
                       type="button"
                       onClick={handleCopyPgn}
@@ -894,11 +1678,14 @@ export function App() {
                               type="button"
                               onClick={() =>
                                 setReviewIndex(
-                                  pair.white!.idx === history.length - 1 ? null : pair.white!.idx,
+                                  pair.white!.idx === effectiveHistory.length - 1
+                                    ? null
+                                    : pair.white!.idx,
                                 )
                               }
                               className={`min-h-[36px] text-left px-2.5 py-1.5 rounded-md transition-colors cursor-pointer ${
-                                (reviewIndex === null && pair.white.idx === history.length - 1) ||
+                                (reviewIndex === null &&
+                                  pair.white.idx === effectiveHistory.length - 1) ||
                                 reviewIndex === pair.white.idx
                                   ? 'bg-amber-400/20 text-amber-300 font-semibold'
                                   : 'text-gray-200 hover:bg-white/5'
@@ -912,11 +1699,14 @@ export function App() {
                               type="button"
                               onClick={() =>
                                 setReviewIndex(
-                                  pair.black!.idx === history.length - 1 ? null : pair.black!.idx,
+                                  pair.black!.idx === effectiveHistory.length - 1
+                                    ? null
+                                    : pair.black!.idx,
                                 )
                               }
                               className={`min-h-[36px] text-left px-2.5 py-1.5 rounded-md transition-colors cursor-pointer ${
-                                (reviewIndex === null && pair.black.idx === history.length - 1) ||
+                                (reviewIndex === null &&
+                                  pair.black.idx === effectiveHistory.length - 1) ||
                                 reviewIndex === pair.black.idx
                                   ? 'bg-amber-400/20 text-amber-300 font-semibold'
                                   : 'text-gray-200 hover:bg-white/5'
@@ -937,7 +1727,7 @@ export function App() {
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      disabled={history.length === 0 || reviewIndex === -1}
+                      disabled={effectiveHistory.length === 0 || reviewIndex === -1}
                       onClick={() => setReviewIndex(-1)}
                       className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
                       aria-label="İlk konum"
@@ -946,10 +1736,12 @@ export function App() {
                     </button>
                     <button
                       type="button"
-                      disabled={history.length === 0 || reviewIndex === -1}
+                      disabled={effectiveHistory.length === 0 || reviewIndex === -1}
                       onClick={() => {
                         if (reviewIndex === null) {
-                          setReviewIndex(history.length >= 2 ? history.length - 2 : -1);
+                          setReviewIndex(
+                            effectiveHistory.length >= 2 ? effectiveHistory.length - 2 : -1,
+                          );
                         } else {
                           setReviewIndex(reviewIndex <= 0 ? -1 : reviewIndex - 1);
                         }
@@ -964,7 +1756,7 @@ export function App() {
                       disabled={reviewIndex === null}
                       onClick={() => {
                         if (reviewIndex === null) return;
-                        if (reviewIndex + 1 >= history.length - 1) {
+                        if (reviewIndex + 1 >= effectiveHistory.length - 1) {
                           setReviewIndex(null);
                         } else {
                           setReviewIndex(reviewIndex + 1);
@@ -999,8 +1791,8 @@ export function App() {
               <DetailedInfoPanel
                 fen={displayedFen}
                 pgnText={pgnText}
-                priorMoves={history.map((m) => m.uci)}
-                moveCount={history.length}
+                priorMoves={effectiveHistory.map((m) => m.uci)}
+                moveCount={effectiveHistory.length}
                 maiaElo={settings.maiaElo}
                 maiaState={maiaState}
                 maiaProgress={maiaProgress}
@@ -1014,14 +1806,35 @@ export function App() {
         </div>
 
         {/* Compact Mobile Footer Links */}
-        <div className="mt-4 flex md:hidden items-center justify-center gap-6 text-xs text-gray-400">
-          <button type="button" onClick={() => setInfoTopic('rules')} className="py-2 hover:text-gray-200">
+        <div className="mt-4 flex md:hidden items-center justify-center gap-5 text-xs text-gray-400">
+          <button
+            type="button"
+            onClick={() => setFriendsOpen(true)}
+            className="py-2 hover:text-gray-200"
+          >
+            {pendingNotificationsCount > 0
+              ? `Arkadaşlar (${pendingNotificationsCount})`
+              : 'Arkadaşlar'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setInfoTopic('rules')}
+            className="py-2 hover:text-gray-200"
+          >
             Kurallar
           </button>
-          <button type="button" onClick={() => setInfoTopic('notation')} className="py-2 hover:text-gray-200">
+          <button
+            type="button"
+            onClick={() => setInfoTopic('notation')}
+            className="py-2 hover:text-gray-200"
+          >
             Notasyon
           </button>
-          <button type="button" onClick={() => setInfoTopic('license')} className="py-2 hover:text-gray-200">
+          <button
+            type="button"
+            onClick={() => setInfoTopic('license')}
+            className="py-2 hover:text-gray-200"
+          >
             Lisans
           </button>
         </div>
@@ -1030,9 +1843,31 @@ export function App() {
       <NewGameModal
         open={newGameOpen}
         currentConfig={config}
-        onClose={() => setNewGameOpen(false)}
+        initialFriend={inviteFriendTarget}
+        onClose={() => {
+          setNewGameOpen(false);
+          setInviteFriendTarget(null);
+        }}
         onOpenSettings={() => setSettingsOpen(true)}
-        onStart={startNewGame}
+        onOpenFriends={() => setFriendsOpen(true)}
+        onStartLocalOrBot={startNewGame}
+        onEnterOnlineGame={enterOnlineGame}
+      />
+
+      <FriendsModal
+        open={friendsOpen}
+        onClose={() => setFriendsOpen(false)}
+        onInviteFriend={(friend) => {
+          setInviteFriendTarget(friend);
+          setNewGameOpen(true);
+        }}
+        onJoinedGame={(gameId) => {
+          if (profile) {
+            void joinOnlineRoom(gameId, profile)
+              .then((g) => enterOnlineGame(g.id, g.timeControl))
+              .catch(() => {});
+          }
+        }}
       />
 
       <SettingsModal
@@ -1043,6 +1878,17 @@ export function App() {
       />
 
       <InfoModal topic={infoTopic} onClose={() => setInfoTopic(null)} />
+      <InviteToast
+        currentOnlineGameId={onlineGameId}
+        onJoinedGame={(gameId) => {
+          if (profile) {
+            void joinOnlineRoom(gameId, profile)
+              .then((g) => enterOnlineGame(g.id, g.timeControl))
+              .catch(() => {});
+          }
+        }}
+        onOpenFriends={() => setFriendsOpen(true)}
+      />
       <OfflineIndicator />
     </div>
   );

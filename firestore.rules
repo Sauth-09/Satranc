@@ -1,0 +1,563 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared Hardened Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidFriendCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z2-9]{6}$');
+    }
+
+    // Entity Validation Blueprints
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'friendCode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'friendCode', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && isValidFriendCode(data.friendCode)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'photoUrl', 'friendCode', 'isOnline', 'lastSeenAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'friendCode', 'isOnline', 'lastSeenAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.photoUrl is string && data.photoUrl.size() <= 500
+        && isValidFriendCode(data.friendCode)
+        && data.isOnline is bool
+        && data.lastSeenAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendCodeLookup(data) {
+      return data.keys().hasAll(['code', 'uid', 'displayName', 'createdAt'])
+        && data.keys().hasOnly(['code', 'uid', 'displayName', 'createdAt'])
+        && isValidFriendCode(data.code)
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFriendEntry(data) {
+      return data.keys().hasAll(['friendUid', 'displayName', 'photoUrl', 'friendCode', 'requestId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['friendUid', 'displayName', 'photoUrl', 'friendCode', 'requestId', 'createdAt', 'updatedAt'])
+        && isValidId(data.friendUid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && data.photoUrl is string && data.photoUrl.size() <= 500
+        && isValidFriendCode(data.friendCode)
+        && isValidId(data.requestId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendRequest(data) {
+      return data.keys().hasAll([
+          'fromUid', 'fromName', 'fromPhoto', 'fromCode',
+          'toUid', 'toName', 'toCode', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'fromUid', 'fromName', 'fromPhoto', 'fromCode',
+          'toUid', 'toName', 'toCode', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.fromUid)
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 60
+        && data.fromPhoto is string && data.fromPhoto.size() <= 500
+        && isValidFriendCode(data.fromCode)
+        && isValidId(data.toUid)
+        && data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 60
+        && isValidFriendCode(data.toCode)
+        && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGameInvite(data) {
+      return data.keys().hasAll([
+          'fromUid', 'fromName', 'toUid', 'toName', 'gameId',
+          'timeControl', 'hostColorPreference', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'fromUid', 'fromName', 'toUid', 'toName', 'gameId',
+          'timeControl', 'hostColorPreference', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.fromUid)
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 60
+        && isValidId(data.toUid)
+        && data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 60
+        && isValidId(data.gameId)
+        && data.timeControl in ['untimed', '180+2', '300+0', '600+0']
+        && data.hostColorPreference in ['w', 'b', 'random']
+        && data.status in ['pending', 'accepted', 'declined', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOnlineGame(data) {
+      return data.keys().hasAll([
+          'hostUid', 'whiteUid', 'whiteName', 'blackUid', 'blackName', 'invitedUid',
+          'status', 'fen', 'turn', 'moves', 'timeControl', 'whiteTimeMs', 'blackTimeMs',
+          'lastMoveAt', 'drawOfferBy', 'winner', 'endReason',
+          'rematchRequestedBy', 'rematchGameId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'hostUid', 'whiteUid', 'whiteName', 'blackUid', 'blackName', 'invitedUid',
+          'status', 'fen', 'turn', 'moves', 'timeControl', 'whiteTimeMs', 'blackTimeMs',
+          'lastMoveAt', 'drawOfferBy', 'winner', 'endReason',
+          'rematchRequestedBy', 'rematchGameId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.hostUid)
+        && data.whiteUid is string && data.whiteUid.size() <= 128
+        && data.whiteName is string && data.whiteName.size() <= 60
+        && data.blackUid is string && data.blackUid.size() <= 128
+        && data.blackName is string && data.blackName.size() <= 60
+        && data.invitedUid is string && data.invitedUid.size() <= 128
+        && data.status in ['waiting', 'playing', 'finished']
+        && data.fen is string && data.fen.size() >= 10 && data.fen.size() <= 150
+        && data.turn in ['w', 'b']
+        && data.moves is list && data.moves.size() <= 400
+        && (data.moves.size() == 0 || (data.moves[0] is string && data.moves[0].size() <= 24))
+        && data.timeControl in ['untimed', '180+2', '300+0', '600+0']
+        && data.whiteTimeMs is int && data.whiteTimeMs >= 0 && data.whiteTimeMs <= 3600000
+        && data.blackTimeMs is int && data.blackTimeMs >= 0 && data.blackTimeMs <= 3600000
+        && data.lastMoveAt is timestamp
+        && data.drawOfferBy in ['', 'w', 'b']
+        && data.winner in ['', 'w', 'b', 'draw']
+        && data.endReason is string && data.endReason.size() <= 60
+        && data.rematchRequestedBy in ['', 'w', 'b']
+        && data.rematchGameId is string && data.rematchGameId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGameMessage(data) {
+      return data.keys().hasAll([
+          'senderUid', 'senderName', 'whiteUid', 'blackUid', 'text', 'isPreset', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'senderUid', 'senderName', 'whiteUid', 'blackUid', 'text', 'isPreset', 'createdAt'
+        ])
+        && isValidId(data.senderUid)
+        && data.senderUid == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60
+        && isValidId(data.whiteUid)
+        && isValidId(data.blackUid)
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 120
+        && data.isPreset is bool
+        && data.createdAt is timestamp;
+    }
+
+    // 1. Private User Profile (PII isolated to owner only)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isValidId(uid)
+        && isVerifiedUser()
+        && isOwner(uid)
+        && isValidUserPrivate(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isVerifiedUser()
+        && isOwner(uid)
+        && isValidUserPrivate(incoming())
+        && incoming().uid == existing().uid
+        && incoming().friendCode == existing().friendCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+      allow delete: if false;
+
+      // 1a. Accepted Friends Subcollection (Master Gate + Atomicity via getAfter)
+      match /friends/{friendUid} {
+        allow get: if isValidId(uid)
+          && isValidId(friendUid)
+          && isOwner(uid)
+          && exists(/databases/$(database)/documents/users/$(uid));
+        allow list: if isOwner(uid);
+        allow create: if isValidId(uid)
+          && isValidId(friendUid)
+          && isVerifiedUser()
+          && uid != friendUid
+          && isValidFriendEntry(incoming())
+          && incoming().friendUid == friendUid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(uid))
+          && exists(/databases/$(database)/documents/publicProfiles/$(friendUid))
+          && (
+            (
+              request.auth.uid == uid
+              && getAfter(/databases/$(database)/documents/friendRequests/$(incoming().requestId)).data.status == 'accepted'
+              && (
+                (getAfter(/databases/$(database)/documents/friendRequests/$(incoming().requestId)).data.fromUid == uid
+                  && getAfter(/databases/$(database)/documents/friendRequests/$(incoming().requestId)).data.toUid == friendUid)
+                ||
+                (getAfter(/databases/$(database)/documents/friendRequests/$(incoming().requestId)).data.toUid == uid
+                  && getAfter(/databases/$(database)/documents/friendRequests/$(incoming().requestId)).data.fromUid == friendUid)
+              )
+            )
+            ||
+            (
+              request.auth.uid == friendUid
+              && getAfter(/databases/$(database)/documents/friendRequests/$(incoming().requestId)).data.status == 'accepted'
+              && getAfter(/databases/$(database)/documents/friendRequests/$(incoming().requestId)).data.toUid == request.auth.uid
+              && getAfter(/databases/$(database)/documents/friendRequests/$(incoming().requestId)).data.fromUid == uid
+            )
+          );
+        allow update: if isValidId(uid)
+          && isValidId(friendUid)
+          && isVerifiedUser()
+          && isOwner(uid)
+          && isValidFriendEntry(incoming())
+          && incoming().friendUid == existing().friendUid
+          && incoming().friendCode == existing().friendCode
+          && incoming().requestId == existing().requestId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']);
+        allow delete: if isValidId(uid)
+          && isValidId(friendUid)
+          && isVerifiedUser()
+          && (request.auth.uid == uid || request.auth.uid == friendUid);
+      }
+    }
+
+    // 2. Non-PII Public Profiles & Live Presence
+    match /publicProfiles/{uid} {
+      allow get: if isValidId(uid) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(uid)
+        && isVerifiedUser()
+        && isOwner(uid)
+        && isValidPublicProfile(incoming())
+        && incoming().lastSeenAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid)
+        && isVerifiedUser()
+        && isOwner(uid)
+        && isValidPublicProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().friendCode == existing().friendCode
+        && incoming().lastSeenAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'isOnline', 'lastSeenAt', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 3. Direct 6-Character Friend Code Lookup (No list queries)
+    match /friendCodes/{code} {
+      allow get: if isValidFriendCode(code) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidFriendCode(code)
+        && isVerifiedUser()
+        && isValidFriendCodeLookup(incoming())
+        && incoming().code == code
+        && incoming().createdAt == request.time;
+      allow update: if isValidFriendCode(code)
+        && isVerifiedUser()
+        && existing().uid == request.auth.uid
+        && isValidFriendCodeLookup(incoming())
+        && incoming().code == existing().code
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName']);
+      allow delete: if false;
+    }
+
+    // 4. Friend Requests
+    match /friendRequests/{requestId} {
+      allow get: if isValidId(requestId)
+        && isSignedIn()
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isValidId(requestId)
+        && isVerifiedUser()
+        && isValidFriendRequest(incoming())
+        && incoming().fromUid == request.auth.uid
+        && incoming().toUid != request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/publicProfiles/$(incoming().toUid));
+      allow update: if isValidId(requestId)
+        && isVerifiedUser()
+        && isValidFriendRequest(incoming())
+        && existing().status == 'pending'
+        && existing().toUid == request.auth.uid
+        && incoming().fromUid == existing().fromUid
+        && incoming().fromName == existing().fromName
+        && incoming().fromPhoto == existing().fromPhoto
+        && incoming().fromCode == existing().fromCode
+        && incoming().toUid == existing().toUid
+        && incoming().toName == existing().toName
+        && incoming().toCode == existing().toCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().status in ['accepted', 'declined']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(requestId)
+        && isVerifiedUser()
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // 5. Game Invites Between Friends
+    match /gameInvites/{inviteId} {
+      allow get: if isValidId(inviteId)
+        && isSignedIn()
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isValidId(inviteId)
+        && isVerifiedUser()
+        && isValidGameInvite(incoming())
+        && incoming().fromUid == request.auth.uid
+        && incoming().toUid != request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/friends/$(incoming().toUid))
+        && existsAfter(/databases/$(database)/documents/games/$(incoming().gameId));
+      allow update: if isValidId(inviteId)
+        && isVerifiedUser()
+        && isValidGameInvite(incoming())
+        && existing().status == 'pending'
+        && incoming().fromUid == existing().fromUid
+        && incoming().fromName == existing().fromName
+        && incoming().toUid == existing().toUid
+        && incoming().toName == existing().toName
+        && incoming().gameId == existing().gameId
+        && incoming().timeControl == existing().timeControl
+        && incoming().hostColorPreference == existing().hostColorPreference
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          (request.auth.uid == existing().toUid && incoming().status in ['accepted', 'declined'])
+          ||
+          (request.auth.uid == existing().fromUid && incoming().status == 'cancelled')
+        );
+      allow delete: if isValidId(inviteId)
+        && isVerifiedUser()
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // 6. Real-Time Online Games (Action-Based Updates + Terminal State Locking)
+    match /games/{gameId} {
+      allow get: if isValidId(gameId) && isSignedIn();
+      allow list: if isSignedIn()
+        && (
+          resource.data.whiteUid == request.auth.uid
+          || resource.data.blackUid == request.auth.uid
+          || resource.data.hostUid == request.auth.uid
+        );
+      allow create: if isValidId(gameId)
+        && isVerifiedUser()
+        && isValidOnlineGame(incoming())
+        && incoming().hostUid == request.auth.uid
+        && (
+          (incoming().whiteUid == request.auth.uid && incoming().blackUid == '')
+          ||
+          (incoming().blackUid == request.auth.uid && incoming().whiteUid == '')
+        )
+        && incoming().status == 'waiting'
+        && incoming().turn == 'w'
+        && incoming().moves.size() == 0
+        && incoming().drawOfferBy == ''
+        && incoming().winner == ''
+        && incoming().endReason == ''
+        && incoming().rematchRequestedBy == ''
+        && incoming().rematchGameId == ''
+        && incoming().lastMoveAt == request.time
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(gameId)
+        && isVerifiedUser()
+        && isValidOnlineGame(incoming())
+        && incoming().hostUid == existing().hostUid
+        && incoming().invitedUid == existing().invitedUid
+        && incoming().timeControl == existing().timeControl
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Join waiting game room
+          (
+            existing().status == 'waiting'
+            && (existing().invitedUid == '' || existing().invitedUid == request.auth.uid)
+            && request.auth.uid != existing().whiteUid
+            && request.auth.uid != existing().blackUid
+            && incoming().status == 'playing'
+            && incoming().lastMoveAt == request.time
+            && (
+              (
+                existing().whiteUid == ''
+                && incoming().whiteUid == request.auth.uid
+                && incoming().blackUid == existing().blackUid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['whiteUid', 'whiteName', 'status', 'lastMoveAt', 'updatedAt'])
+              )
+              ||
+              (
+                existing().blackUid == ''
+                && incoming().blackUid == request.auth.uid
+                && incoming().whiteUid == existing().whiteUid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['blackUid', 'blackName', 'status', 'lastMoveAt', 'updatedAt'])
+              )
+            )
+          )
+          ||
+          // Action 2: Make a legal turn move
+          (
+            existing().status == 'playing'
+            && (
+              (existing().turn == 'w' && existing().whiteUid == request.auth.uid)
+              ||
+              (existing().turn == 'b' && existing().blackUid == request.auth.uid)
+            )
+            && incoming().turn != existing().turn
+            && incoming().moves.size() == existing().moves.size() + 1
+            && incoming().drawOfferBy == ''
+            && incoming().lastMoveAt == request.time
+            && incoming().status in ['playing', 'finished']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fen', 'turn', 'moves', 'whiteTimeMs', 'blackTimeMs',
+              'lastMoveAt', 'drawOfferBy', 'status', 'winner', 'endReason', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 3: Draw offer, decline, or accept (only non-offering opponent can accept)
+          (
+            existing().status == 'playing'
+            && (existing().whiteUid == request.auth.uid || existing().blackUid == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'drawOfferBy', 'status', 'winner', 'endReason', 'updatedAt'
+            ])
+            && (
+              (
+                incoming().status == 'playing'
+                && incoming().winner == ''
+                && incoming().endReason == ''
+                && (
+                  incoming().drawOfferBy == ''
+                  || (incoming().drawOfferBy == 'w' && existing().whiteUid == request.auth.uid)
+                  || (incoming().drawOfferBy == 'b' && existing().blackUid == request.auth.uid)
+                )
+              )
+              ||
+              (
+                incoming().status == 'finished'
+                && existing().drawOfferBy != ''
+                && (
+                  (existing().drawOfferBy == 'w' && existing().blackUid == request.auth.uid)
+                  ||
+                  (existing().drawOfferBy == 'b' && existing().whiteUid == request.auth.uid)
+                )
+                && incoming().drawOfferBy == ''
+                && incoming().winner == 'draw'
+              )
+            )
+          )
+          ||
+          // Action 4: Resign, timeout claim, or host cancel waiting room
+          (
+            (
+              (
+                existing().status == 'playing'
+                && (existing().whiteUid == request.auth.uid || existing().blackUid == request.auth.uid)
+                && incoming().winner in ['w', 'b', 'draw']
+              )
+              ||
+              (
+                existing().status == 'waiting'
+                && existing().hostUid == request.auth.uid
+                && incoming().winner == ''
+              )
+            )
+            && incoming().status == 'finished'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'winner', 'endReason', 'whiteTimeMs', 'blackTimeMs', 'drawOfferBy', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 5: Terminal state locked — only rematch request/link allowed
+          (
+            existing().status == 'finished'
+            && (existing().whiteUid == request.auth.uid || existing().blackUid == request.auth.uid)
+            && incoming().status == 'finished'
+            && incoming().winner == existing().winner
+            && incoming().fen == existing().fen
+            && (
+              existing().rematchGameId == ''
+                ? (incoming().rematchGameId == '' || (isValidId(incoming().rematchGameId) && existsAfter(/databases/$(database)/documents/games/$(incoming().rematchGameId))))
+                : incoming().rematchGameId == existing().rematchGameId
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'rematchRequestedBy', 'rematchGameId', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+
+      // 6a. In-Match Quick Chat Messages (Master Gate + Zero-get list query)
+      match /messages/{messageId} {
+        allow get: if isValidId(gameId)
+          && isValidId(messageId)
+          && isSignedIn()
+          && (
+            get(/databases/$(database)/documents/games/$(gameId)).data.whiteUid == request.auth.uid
+            || get(/databases/$(database)/documents/games/$(gameId)).data.blackUid == request.auth.uid
+          );
+        allow list: if isSignedIn()
+          && (resource.data.whiteUid == request.auth.uid || resource.data.blackUid == request.auth.uid);
+        allow create: if isValidId(gameId)
+          && isValidId(messageId)
+          && isVerifiedUser()
+          && isValidGameMessage(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/games/$(gameId))
+          && get(/databases/$(database)/documents/games/$(gameId)).data.whiteUid == incoming().whiteUid
+          && get(/databases/$(database)/documents/games/$(gameId)).data.blackUid == incoming().blackUid
+          && (
+            get(/databases/$(database)/documents/games/$(gameId)).data.whiteUid == request.auth.uid
+            || get(/databases/$(database)/documents/games/$(gameId)).data.blackUid == request.auth.uid
+          );
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

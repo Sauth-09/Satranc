@@ -1,0 +1,833 @@
+import { User } from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  runTransaction,
+  serverTimestamp,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { Chess, Color, PieceSymbol, Square } from 'chess.js';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+import { ColorPreference, TimeControlOption } from '../components/NewGameModal';
+import {
+  FriendEntry,
+  FriendRequestDoc,
+  GameInviteDoc,
+  OnlineGameDoc,
+  PublicProfile,
+} from '../types/online';
+
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateRandomCode(length: number): string {
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += CODE_CHARS.charAt(Math.floor(Math.random() * CODE_CHARS.length));
+  }
+  return out;
+}
+
+export function sanitizeDisplayName(name: string | null | undefined, email?: string | null): string {
+  const raw = (name || email?.split('@')[0] || 'Oyuncu').trim();
+  const sliced = raw.slice(0, 60);
+  return sliced.length >= 1 ? sliced : 'Oyuncu';
+}
+
+export function sanitizePhotoUrl(url: string | null | undefined): string {
+  const raw = (url || '').trim();
+  return raw.slice(0, 500);
+}
+
+export function parseTimeControlMs(tc: TimeControlOption): { initialMs: number; incrementMs: number } {
+  if (tc === 'untimed') return { initialMs: 0, incrementMs: 0 };
+  const [baseSec, incSec] = tc.split('+').map(Number);
+  return { initialMs: baseSec * 1000, incrementMs: incSec * 1000 };
+}
+
+export async function ensureUserProfile(user: User): Promise<PublicProfile> {
+  const uid = user.uid;
+  const userPath = `users/${uid}`;
+  const publicPath = `publicProfiles/${uid}`;
+  const displayName = sanitizeDisplayName(user.displayName, user.email);
+  const photoUrl = sanitizePhotoUrl(user.photoURL);
+  const email = (user.email || `${uid}@user.local`).slice(0, 200);
+
+  let existingPrivate: Record<string, unknown> | null = null;
+  let existingPublic: PublicProfile | null = null;
+
+  try {
+    const [privSnap, pubSnap] = await Promise.all([
+      getDoc(doc(db, 'users', uid)),
+      getDoc(doc(db, 'publicProfiles', uid)),
+    ]);
+    if (privSnap.exists()) existingPrivate = privSnap.data();
+    if (pubSnap.exists()) existingPublic = pubSnap.data() as PublicProfile;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, publicPath);
+  }
+
+  if (existingPrivate && existingPublic) {
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'publicProfiles', uid), {
+        displayName,
+        photoUrl,
+        isOnline: true,
+        lastSeenAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      if (existingPrivate.email !== email) {
+        batch.update(doc(db, 'users', uid), {
+          email,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, publicPath);
+    }
+
+    return {
+      ...existingPublic,
+      displayName,
+      photoUrl,
+      isOnline: true,
+    };
+  }
+
+  let assignedCode = (existingPrivate?.friendCode as string | undefined) || '';
+  if (!assignedCode) {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const candidate = generateRandomCode(6);
+      try {
+        const snap = await getDoc(doc(db, 'friendCodes', candidate));
+        if (!snap.exists()) {
+          assignedCode = candidate;
+          break;
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, `friendCodes/${candidate}`);
+      }
+    }
+    if (!assignedCode) {
+      assignedCode = generateRandomCode(6);
+    }
+  }
+
+  try {
+    const batch = writeBatch(db);
+    if (!existingPrivate) {
+      batch.set(doc(db, 'users', uid), {
+        uid,
+        email,
+        friendCode: assignedCode,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    if (!existingPublic) {
+      batch.set(doc(db, 'publicProfiles', uid), {
+        uid,
+        displayName,
+        photoUrl,
+        friendCode: assignedCode,
+        isOnline: true,
+        lastSeenAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    batch.set(doc(db, 'friendCodes', assignedCode), {
+      code: assignedCode,
+      uid,
+      displayName,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, userPath);
+  }
+
+  return {
+    uid,
+    displayName,
+    photoUrl,
+    friendCode: assignedCode,
+    isOnline: true,
+    lastSeenAt: null,
+    updatedAt: null,
+  };
+}
+
+export async function updatePresence(profile: PublicProfile, isOnline: boolean): Promise<void> {
+  const path = `publicProfiles/${profile.uid}`;
+  try {
+    await updateDoc(doc(db, 'publicProfiles', profile.uid), {
+      displayName: profile.displayName.slice(0, 60),
+      photoUrl: profile.photoUrl.slice(0, 500),
+      isOnline,
+      lastSeenAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function sendFriendRequestByCode(
+  myProfile: PublicProfile,
+  rawCode: string,
+): Promise<string> {
+  const code = rawCode.trim().toUpperCase();
+  if (!/^[A-Z2-9]{6}$/.test(code)) {
+    throw new Error('Lütfen 6 haneli geçerli bir arkadaş kodu girin.');
+  }
+
+  if (code === myProfile.friendCode) {
+    throw new Error('Kendi arkadaş kodunuzu ekleyemezsiniz.');
+  }
+
+  let lookupSnap;
+  try {
+    lookupSnap = await getDoc(doc(db, 'friendCodes', code));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `friendCodes/${code}`);
+  }
+
+  if (!lookupSnap.exists()) {
+    throw new Error('Bu arkadaş koduna sahip bir oyuncu bulunamadı.');
+  }
+
+  const targetUid = lookupSnap.data().uid as string;
+  if (targetUid === myProfile.uid) {
+    throw new Error('Kendi arkadaş kodunuzu ekleyemezsiniz.');
+  }
+
+  let alreadyFriendSnap;
+  try {
+    alreadyFriendSnap = await getDoc(doc(db, 'users', myProfile.uid, 'friends', targetUid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `users/${myProfile.uid}/friends/${targetUid}`);
+  }
+  if (alreadyFriendSnap.exists()) {
+    throw new Error('Bu oyuncu zaten arkadaş listenizde.');
+  }
+
+  // Check if there is already a pending request between these two users (single-field queries avoid composite index requirements)
+  try {
+    const qOut = query(
+      collection(db, 'friendRequests'),
+      where('fromUid', '==', myProfile.uid),
+    );
+    const qIn = query(
+      collection(db, 'friendRequests'),
+      where('toUid', '==', myProfile.uid),
+    );
+    const [outSnap, inSnap] = await Promise.all([getDocs(qOut), getDocs(qIn)]);
+    const hasOutPending = outSnap.docs.some((d) => {
+      const data = d.data();
+      return data.toUid === targetUid && data.status === 'pending';
+    });
+    const hasInPending = inSnap.docs.some((d) => {
+      const data = d.data();
+      return data.fromUid === targetUid && data.status === 'pending';
+    });
+    if (hasOutPending) {
+      throw new Error('Bu oyuncuya zaten arkadaşlık isteği gönderdiniz.');
+    }
+    if (hasInPending) {
+      throw new Error('Bu oyuncudan zaten bekleyen bir arkadaşlık isteğiniz var.');
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('zaten')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.LIST, 'friendRequests');
+  }
+
+  let targetProfileSnap;
+  try {
+    targetProfileSnap = await getDoc(doc(db, 'publicProfiles', targetUid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `publicProfiles/${targetUid}`);
+  }
+  if (!targetProfileSnap.exists()) {
+    throw new Error('Oyuncu profili bulunamadı.');
+  }
+  const targetProfile = targetProfileSnap.data() as PublicProfile;
+
+  const reqRef = doc(collection(db, 'friendRequests'));
+  try {
+    await writeBatch(db)
+      .set(reqRef, {
+        fromUid: myProfile.uid,
+        fromName: myProfile.displayName.slice(0, 60),
+        fromPhoto: myProfile.photoUrl.slice(0, 500),
+        fromCode: myProfile.friendCode,
+        toUid: targetUid,
+        toName: sanitizeDisplayName(targetProfile.displayName),
+        toCode: targetProfile.friendCode,
+        status: 'pending',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+      .commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `friendRequests/${reqRef.id}`);
+  }
+
+  return sanitizeDisplayName(targetProfile.displayName);
+}
+
+export async function acceptFriendRequest(
+  myProfile: PublicProfile,
+  req: FriendRequestDoc,
+): Promise<void> {
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'friendRequests', req.id), {
+    status: 'accepted',
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'users', myProfile.uid, 'friends', req.fromUid), {
+    friendUid: req.fromUid,
+    displayName: req.fromName.slice(0, 60),
+    photoUrl: req.fromPhoto.slice(0, 500),
+    friendCode: req.fromCode,
+    requestId: req.id,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'users', req.fromUid, 'friends', myProfile.uid), {
+    friendUid: myProfile.uid,
+    displayName: myProfile.displayName.slice(0, 60),
+    photoUrl: myProfile.photoUrl.slice(0, 500),
+    friendCode: myProfile.friendCode,
+    requestId: req.id,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `friendRequests/${req.id}`);
+  }
+}
+
+export async function declineFriendRequest(requestId: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'friendRequests', requestId), {
+      status: 'declined',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `friendRequests/${requestId}`);
+  }
+}
+
+export async function removeFriend(myUid: string, friendUid: string): Promise<void> {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'users', myUid, 'friends', friendUid));
+  batch.delete(doc(db, 'users', friendUid, 'friends', myUid));
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${myUid}/friends/${friendUid}`);
+  }
+}
+
+export async function createOnlineRoom(params: {
+  hostProfile: PublicProfile;
+  colorPref: ColorPreference;
+  timeControl: TimeControlOption;
+  invitedFriend?: FriendEntry | null;
+}): Promise<string> {
+  const { hostProfile, colorPref, timeControl, invitedFriend } = params;
+  const gameId = generateRandomCode(8);
+  const resolvedHostColor: Color =
+    colorPref === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : colorPref;
+  const { initialMs } = parseTimeControlMs(timeControl);
+  const initialFen = new Chess().fen();
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'games', gameId), {
+    hostUid: hostProfile.uid,
+    whiteUid: resolvedHostColor === 'w' ? hostProfile.uid : '',
+    whiteName: resolvedHostColor === 'w' ? hostProfile.displayName.slice(0, 60) : '',
+    blackUid: resolvedHostColor === 'b' ? hostProfile.uid : '',
+    blackName: resolvedHostColor === 'b' ? hostProfile.displayName.slice(0, 60) : '',
+    invitedUid: invitedFriend ? invitedFriend.friendUid : '',
+    status: 'waiting',
+    fen: initialFen,
+    turn: 'w',
+    moves: [],
+    timeControl,
+    whiteTimeMs: initialMs,
+    blackTimeMs: initialMs,
+    lastMoveAt: serverTimestamp(),
+    drawOfferBy: '',
+    winner: '',
+    endReason: '',
+    rematchRequestedBy: '',
+    rematchGameId: '',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  if (invitedFriend) {
+    const inviteRef = doc(collection(db, 'gameInvites'));
+    batch.set(inviteRef, {
+      fromUid: hostProfile.uid,
+      fromName: hostProfile.displayName.slice(0, 60),
+      toUid: invitedFriend.friendUid,
+      toName: invitedFriend.displayName.slice(0, 60),
+      gameId,
+      timeControl,
+      hostColorPreference: colorPref,
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `games/${gameId}`);
+  }
+
+  return gameId;
+}
+
+export async function joinOnlineRoom(gameId: string, myProfile: PublicProfile): Promise<OnlineGameDoc> {
+  const cleanId = gameId.trim();
+  if (!/^[a-zA-Z0-9_-]+$/.test(cleanId)) {
+    throw new Error('Geçersiz oda kodu.');
+  }
+
+  const gameRef = doc(db, 'games', cleanId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(gameRef);
+      if (!snap.exists()) {
+        throw new Error('Oyun odası bulunamadı.');
+      }
+      const data = snap.data() as Omit<OnlineGameDoc, 'id'>;
+
+      if (data.whiteUid === myProfile.uid || data.blackUid === myProfile.uid) {
+        return { id: snap.id, ...data };
+      }
+
+      if (data.status !== 'waiting') {
+        throw new Error('Bu maç odası dolmuş veya sona ermiş.');
+      }
+
+      if (data.invitedUid && data.invitedUid !== myProfile.uid) {
+        throw new Error('Bu oda yalnızca davet edilen oyuncuya özel.');
+      }
+
+      if (data.whiteUid === '') {
+        tx.update(gameRef, {
+          whiteUid: myProfile.uid,
+          whiteName: myProfile.displayName.slice(0, 60),
+          status: 'playing',
+          lastMoveAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return {
+          id: snap.id,
+          ...data,
+          whiteUid: myProfile.uid,
+          whiteName: myProfile.displayName.slice(0, 60),
+          status: 'playing',
+        };
+      }
+
+      if (data.blackUid === '') {
+        tx.update(gameRef, {
+          blackUid: myProfile.uid,
+          blackName: myProfile.displayName.slice(0, 60),
+          status: 'playing',
+          lastMoveAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return {
+          id: snap.id,
+          ...data,
+          blackUid: myProfile.uid,
+          blackName: myProfile.displayName.slice(0, 60),
+          status: 'playing',
+        };
+      }
+
+      throw new Error('Bu oyun odasında boş koltuk yok.');
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('oda') ||
+        error.message.includes('koltuk') ||
+        error.message.includes('özel'))
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, `games/${cleanId}`);
+  }
+}
+
+export async function acceptGameInvite(
+  invite: GameInviteDoc,
+  myProfile: PublicProfile,
+): Promise<string> {
+  await joinOnlineRoom(invite.gameId, myProfile);
+  try {
+    await updateDoc(doc(db, 'gameInvites', invite.id), {
+      status: 'accepted',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${invite.id}`);
+  }
+  return invite.gameId;
+}
+
+export async function declineGameInvite(inviteId: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'gameInvites', inviteId), {
+      status: 'declined',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${inviteId}`);
+  }
+}
+
+export async function cancelWaitingRoom(gameId: string): Promise<void> {
+  const gameRef = doc(db, 'games', gameId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(gameRef);
+      if (!snap.exists()) return;
+      const data = snap.data() as Omit<OnlineGameDoc, 'id'>;
+      if (data.status !== 'waiting') return;
+      tx.update(gameRef, {
+        status: 'finished',
+        winner: '',
+        endReason: 'Oda İptal Edildi',
+        drawOfferBy: '',
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `games/${gameId}`);
+  }
+}
+
+export async function submitOnlineMove(params: {
+  gameId: string;
+  uid: string;
+  from: Square;
+  to: Square;
+  promotion?: PieceSymbol;
+}): Promise<boolean> {
+  const { gameId, uid, from, to, promotion = 'q' } = params;
+  const gameRef = doc(db, 'games', gameId);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(gameRef);
+      if (!snap.exists()) return false;
+      const data = snap.data() as Omit<OnlineGameDoc, 'id'>;
+      if (data.status !== 'playing') return false;
+
+      const isPlayersTurn =
+        (data.turn === 'w' && data.whiteUid === uid) ||
+        (data.turn === 'b' && data.blackUid === uid);
+      if (!isPlayersTurn) return false;
+
+      const chess = new Chess(data.fen);
+      let move;
+      try {
+        move = chess.move({ from, to, promotion });
+      } catch {
+        return false;
+      }
+
+      const { incrementMs } = parseTimeControlMs(data.timeControl);
+      let nextWhiteMs = data.whiteTimeMs;
+      let nextBlackMs = data.blackTimeMs;
+      let timedOutWinner: '' | 'w' | 'b' = '';
+
+      if (data.timeControl !== 'untimed' && data.moves.length >= 1 && data.lastMoveAt) {
+        const elapsedMs = Math.max(0, Date.now() - data.lastMoveAt.toMillis());
+        if (move.color === 'w') {
+          nextWhiteMs = Math.max(0, data.whiteTimeMs - elapsedMs);
+          if (nextWhiteMs === 0) {
+            timedOutWinner = 'b';
+          } else {
+            nextWhiteMs = Math.min(3_600_000, nextWhiteMs + incrementMs);
+          }
+        } else {
+          nextBlackMs = Math.max(0, data.blackTimeMs - elapsedMs);
+          if (nextBlackMs === 0) {
+            timedOutWinner = 'w';
+          } else {
+            nextBlackMs = Math.min(3_600_000, nextBlackMs + incrementMs);
+          }
+        }
+      }
+
+      let nextStatus: 'playing' | 'finished' = 'playing';
+      let nextWinner: '' | 'w' | 'b' | 'draw' = '';
+      let nextEndReason = '';
+
+      if (timedOutWinner) {
+        nextStatus = 'finished';
+        nextWinner = timedOutWinner;
+        nextEndReason = 'Süre Doldu';
+      } else if (chess.isGameOver()) {
+        nextStatus = 'finished';
+        if (chess.isCheckmate()) {
+          nextWinner = chess.turn() === 'w' ? 'b' : 'w';
+          nextEndReason = 'Şah Mat';
+        } else if (chess.isStalemate()) {
+          nextWinner = 'draw';
+          nextEndReason = 'Pat';
+        } else if (chess.isThreefoldRepetition()) {
+          nextWinner = 'draw';
+          nextEndReason = 'Üçlü Konum Tekrarı';
+        } else if (chess.isInsufficientMaterial()) {
+          nextWinner = 'draw';
+          nextEndReason = 'Yetersiz Materyal';
+        } else {
+          nextWinner = 'draw';
+          nextEndReason = '50 Hamle Kuralı';
+        }
+      }
+
+      const moveEntry = `${move.from}${move.to}${move.promotion ?? ''}|${move.san}`;
+      const nextMoves = [...data.moves, moveEntry].slice(0, 400);
+
+      tx.update(gameRef, {
+        fen: chess.fen(),
+        turn: chess.turn(),
+        moves: nextMoves,
+        whiteTimeMs: nextWhiteMs,
+        blackTimeMs: nextBlackMs,
+        lastMoveAt: serverTimestamp(),
+        drawOfferBy: '',
+        status: nextStatus,
+        winner: nextWinner,
+        endReason: nextEndReason,
+        updatedAt: serverTimestamp(),
+      });
+
+      return true;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `games/${gameId}`);
+  }
+}
+
+export async function offerDrawOnline(gameId: string, myColor: Color): Promise<void> {
+  const gameRef = doc(db, 'games', gameId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(gameRef);
+      if (!snap.exists()) return;
+      const data = snap.data() as Omit<OnlineGameDoc, 'id'>;
+      if (data.status !== 'playing') return;
+      tx.update(gameRef, {
+        drawOfferBy: myColor,
+        status: 'playing',
+        winner: '',
+        endReason: '',
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `games/${gameId}`);
+  }
+}
+
+export async function respondDrawOnline(gameId: string, accept: boolean): Promise<void> {
+  const gameRef = doc(db, 'games', gameId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(gameRef);
+      if (!snap.exists()) return;
+      const data = snap.data() as Omit<OnlineGameDoc, 'id'>;
+      if (data.status !== 'playing' || !data.drawOfferBy) return;
+      if (accept) {
+        tx.update(gameRef, {
+          drawOfferBy: '',
+          status: 'finished',
+          winner: 'draw',
+          endReason: 'Anlaşmalı Beraberlik',
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.update(gameRef, {
+          drawOfferBy: '',
+          status: 'playing',
+          winner: '',
+          endReason: '',
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `games/${gameId}`);
+  }
+}
+
+export async function resignOnline(gameId: string, myColor: Color): Promise<void> {
+  const gameRef = doc(db, 'games', gameId);
+  const winner: Color = myColor === 'w' ? 'b' : 'w';
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(gameRef);
+      if (!snap.exists()) return;
+      const data = snap.data() as Omit<OnlineGameDoc, 'id'>;
+      if (data.status !== 'playing') return;
+      tx.update(gameRef, {
+        status: 'finished',
+        winner,
+        endReason: 'Terk',
+        drawOfferBy: '',
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `games/${gameId}`);
+  }
+}
+
+export async function claimTimeoutOnline(gameId: string, loserColor: Color): Promise<void> {
+  const gameRef = doc(db, 'games', gameId);
+  const winner: Color = loserColor === 'w' ? 'b' : 'w';
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(gameRef);
+      if (!snap.exists()) return;
+      const data = snap.data() as Omit<OnlineGameDoc, 'id'>;
+      if (data.status !== 'playing' || data.timeControl === 'untimed' || data.moves.length === 0) {
+        return;
+      }
+      if (!data.lastMoveAt) return;
+      const elapsed = Date.now() - data.lastMoveAt.toMillis();
+      const remaining = loserColor === 'w' ? data.whiteTimeMs - elapsed : data.blackTimeMs - elapsed;
+      if (remaining > 500) return;
+
+      tx.update(gameRef, {
+        status: 'finished',
+        winner,
+        endReason: 'Süre Doldu',
+        whiteTimeMs: loserColor === 'w' ? 0 : data.whiteTimeMs,
+        blackTimeMs: loserColor === 'b' ? 0 : data.blackTimeMs,
+        drawOfferBy: '',
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `games/${gameId}`);
+  }
+}
+
+export async function requestOrAcceptRematch(
+  game: OnlineGameDoc,
+  myProfile: PublicProfile,
+): Promise<string | null> {
+  const myColor: Color = game.whiteUid === myProfile.uid ? 'w' : 'b';
+  const opponentColor: Color = myColor === 'w' ? 'b' : 'w';
+
+  if (game.rematchGameId) {
+    return game.rematchGameId;
+  }
+
+  if (game.rematchRequestedBy === opponentColor) {
+    const newGameId = generateRandomCode(8);
+    const { initialMs } = parseTimeControlMs(game.timeControl);
+    const myNextColor: Color = myColor === 'w' ? 'b' : 'w';
+    const opponentUid = myColor === 'w' ? game.blackUid : game.whiteUid;
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'games', newGameId), {
+      hostUid: myProfile.uid,
+      whiteUid: myNextColor === 'w' ? myProfile.uid : '',
+      whiteName: myNextColor === 'w' ? myProfile.displayName.slice(0, 60) : '',
+      blackUid: myNextColor === 'b' ? myProfile.uid : '',
+      blackName: myNextColor === 'b' ? myProfile.displayName.slice(0, 60) : '',
+      invitedUid: opponentUid,
+      status: 'waiting',
+      fen: new Chess().fen(),
+      turn: 'w',
+      moves: [],
+      timeControl: game.timeControl,
+      whiteTimeMs: initialMs,
+      blackTimeMs: initialMs,
+      lastMoveAt: serverTimestamp(),
+      drawOfferBy: '',
+      winner: '',
+      endReason: '',
+      rematchRequestedBy: '',
+      rematchGameId: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'games', game.id), {
+      rematchRequestedBy: myColor,
+      rematchGameId: newGameId,
+      updatedAt: serverTimestamp(),
+    });
+
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `games/${game.id}`);
+    }
+    return newGameId;
+  }
+
+  try {
+    await updateDoc(doc(db, 'games', game.id), {
+      rematchRequestedBy: myColor,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `games/${game.id}`);
+  }
+  return null;
+}
+
+export async function sendGameMessage(params: {
+  game: OnlineGameDoc;
+  sender: PublicProfile;
+  text: string;
+  isPreset: boolean;
+}): Promise<void> {
+  const { game, sender, text, isPreset } = params;
+  const trimmed = text.trim().slice(0, 120);
+  if (!trimmed || !game.whiteUid || !game.blackUid) return;
+
+  const msgRef = doc(collection(db, 'games', game.id, 'messages'));
+  try {
+    await writeBatch(db)
+      .set(msgRef, {
+        senderUid: sender.uid,
+        senderName: sender.displayName.slice(0, 60),
+        whiteUid: game.whiteUid,
+        blackUid: game.blackUid,
+        text: trimmed,
+        isPreset,
+        createdAt: serverTimestamp(),
+      })
+      .commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `games/${game.id}/messages/${msgRef.id}`);
+  }
+}
