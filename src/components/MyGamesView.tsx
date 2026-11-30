@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Gamepad2, Plus, Trash2 } from 'lucide-react';
+import { Gamepad2, Trash2 } from 'lucide-react';
 import { LocalGameSlot } from '../types/localGames';
 import { OnlineGameDoc } from '../types/online';
 import { getDifficultyLabel } from '../utils/difficulty';
@@ -14,7 +14,6 @@ interface MyGamesViewProps {
   finishedOnlineGames: OnlineGameDoc[];
   currentUid: string | null;
   isSignedIn: boolean;
-  onNewGame: () => void;
   onResumeGame: (item: UnifiedGameCardItem) => void;
   onReviewLocalGame: (slot: LocalGameSlot) => void;
   onReviewOnlineGame: (game: OnlineGameDoc) => void;
@@ -36,7 +35,6 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
   finishedOnlineGames,
   currentUid,
   isSignedIn,
-  onNewGame,
   onResumeGame,
   onReviewLocalGame,
   onReviewOnlineGame,
@@ -123,15 +121,6 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
             {myTurnCount > 0 ? ` · ${myTurnCount} maçta sıra sende` : ''}
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={onNewGame}
-          className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Yeni Oyun</span>
-        </button>
       </div>
 
       {/* Filter Tabs */}
@@ -185,14 +174,6 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
               maç oynayabilirsiniz.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onNewGame}
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Yeni Oyun Başlat</span>
-          </button>
         </div>
       ) : (
         <div className="space-y-3">

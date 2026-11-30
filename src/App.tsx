@@ -1488,16 +1488,6 @@ export function App() {
 
           <div className="flex items-center gap-2 shrink-0">
             <PWAInstallButton />
-            <button
-              type="button"
-              onClick={() => {
-                setInviteFriendTarget(null);
-                setNewGameOpen(true);
-              }}
-              className="min-h-[38px] sm:min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Yeni Oyun
-            </button>
           </div>
         </div>
       </header>
@@ -1584,10 +1574,6 @@ export function App() {
             finishedOnlineGames={finishedOnlineGames}
             currentUid={user?.uid ?? null}
             isSignedIn={Boolean(user && profile)}
-            onNewGame={() => {
-              setInviteFriendTarget(null);
-              setNewGameOpen(true);
-            }}
             onResumeGame={handleResumeUnifiedGame}
             onReviewLocalGame={resumeLocalGame}
             onReviewOnlineGame={(game) => enterOnlineGame(game.id, game.timeControl)}
@@ -1749,31 +1735,22 @@ export function App() {
                   </div>
 
                   {config.mode === 'online' && onlineGame ? (
-                    <div className="flex items-center gap-2">
-                      {onlineGame.whiteUid && onlineGame.blackUid && (
-                        <button
-                          type="button"
-                          disabled={
-                            rematchBusy || onlineGame.rematchRequestedBy === humanColor
-                          }
-                          onClick={() => void handleRematch()}
-                          className="min-h-[44px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-                        >
-                          {onlineGame.rematchRequestedBy === humanColor
-                            ? 'Rövanş Bekleniyor...'
-                            : onlineGame.rematchRequestedBy === opponentColor
-                              ? 'Rövanşı Kabul Et'
-                              : 'Rövanş İste'}
-                        </button>
-                      )}
+                    onlineGame.whiteUid && onlineGame.blackUid ? (
                       <button
                         type="button"
-                        onClick={() => setNewGameOpen(true)}
-                        className="min-h-[44px] px-3.5 py-2 text-xs font-medium text-gray-200 bg-white/8 hover:bg-white/12 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                        disabled={
+                          rematchBusy || onlineGame.rematchRequestedBy === humanColor
+                        }
+                        onClick={() => void handleRematch()}
+                        className="min-h-[44px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        Yeni Oyun
+                        {onlineGame.rematchRequestedBy === humanColor
+                          ? 'Rövanş Bekleniyor...'
+                          : onlineGame.rematchRequestedBy === opponentColor
+                            ? 'Rövanşı Kabul Et'
+                            : 'Rövanş İste'}
                       </button>
-                    </div>
+                    ) : null
                   ) : (
                     <button
                       type="button"
