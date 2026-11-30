@@ -281,6 +281,7 @@ export function App() {
   const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
   const [copiedRoomLink, setCopiedRoomLink] = useState<boolean>(false);
   const [copiedAppLink, setCopiedAppLink] = useState<boolean>(false);
+  const [shareOpen, setShareOpen] = useState<boolean>(false);
   const [rematchBusy, setRematchBusy] = useState<boolean>(false);
 
   const prevOnlineMovesLenRef = useRef<number>(0);
@@ -1837,12 +1838,12 @@ export function App() {
           </aside>
         </div>
 
-        {/* Compact Mobile Footer Links */}
-        <div className="mt-4 flex md:hidden items-center justify-center gap-5 text-xs text-gray-400">
+        {/* Compact Bottom Bar (zero vertical bloat) */}
+        <div className="mt-3 flex items-center justify-center flex-wrap gap-x-4 gap-y-1 text-xs text-gray-400 pb-1">
           <button
             type="button"
             onClick={() => setFriendsOpen(true)}
-            className="py-2 hover:text-gray-200"
+            className="md:hidden py-1.5 hover:text-gray-200 cursor-pointer"
           >
             {pendingNotificationsCount > 0
               ? `Arkadaşlar (${pendingNotificationsCount})`
@@ -1851,51 +1852,88 @@ export function App() {
           <button
             type="button"
             onClick={() => setInfoTopic('rules')}
-            className="py-2 hover:text-gray-200"
+            className="md:hidden py-1.5 hover:text-gray-200 cursor-pointer"
           >
             Kurallar
           </button>
           <button
             type="button"
             onClick={() => setInfoTopic('notation')}
-            className="py-2 hover:text-gray-200"
+            className="md:hidden py-1.5 hover:text-gray-200 cursor-pointer"
           >
             Notasyon
           </button>
           <button
             type="button"
             onClick={() => setInfoTopic('license')}
-            className="py-2 hover:text-gray-200"
+            className="py-1.5 hover:text-gray-200 cursor-pointer"
           >
             Lisans
           </button>
-        </div>
-
-        {/* Bottom App Share Bar */}
-        <footer className="mt-5 pt-4 border-t border-white/6 flex flex-wrap items-center justify-center gap-2.5 pb-2">
-          <a
-            href={whatsappShareHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-medium text-emerald-300 transition-colors whitespace-nowrap"
-          >
-            <MessageCircle className="w-4 h-4 shrink-0" />
-            <span>Uygulamayı WhatsApp&apos;ta Paylaş</span>
-          </a>
           <button
             type="button"
-            onClick={handleCopyAppLink}
-            className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-300 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+            onClick={() => setShareOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-amber-300 transition-colors whitespace-nowrap cursor-pointer"
           >
-            {copiedAppLink ? (
-              <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            ) : (
-              <Share2 className="w-3.5 h-3.5 shrink-0" />
-            )}
-            <span>{copiedAppLink ? 'Bağlantı Kopyalandı' : 'Bağlantıyı Kopyala'}</span>
+            <Share2 className="w-3.5 h-3.5 shrink-0" />
+            <span>Paylaş</span>
           </button>
-        </footer>
+        </div>
       </main>
+
+      {shareOpen && (
+        <div
+          onClick={() => setShareOpen(false)}
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="share-modal-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl p-5 space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <h2 id="share-modal-title" className="font-display text-lg font-semibold text-gray-100">
+                Uygulamayı Paylaş
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShareOpen(false)}
+                className="text-xs text-gray-400 hover:text-white px-2 py-1 rounded-md cursor-pointer"
+              >
+                Kapat
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <a
+                href={whatsappShareHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setShareOpen(false)}
+                className="min-h-[46px] w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-sm font-medium text-emerald-300 transition-colors"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span>WhatsApp&apos;ta Paylaş</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={handleCopyAppLink}
+                className="min-h-[46px] w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#12151A] hover:bg-[#262C36] border border-white/10 text-sm font-medium text-gray-200 transition-colors cursor-pointer"
+              >
+                {copiedAppLink ? (
+                  <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                ) : (
+                  <Copy className="w-4 h-4 shrink-0" />
+                )}
+                <span>{copiedAppLink ? 'Bağlantı Kopyalandı' : 'Bağlantıyı Kopyala'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <NewGameModal
         open={newGameOpen}
