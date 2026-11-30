@@ -1,6 +1,7 @@
 import React from 'react';
 import { X, RotateCcw } from 'lucide-react';
 import { AppSettings, DEFAULT_SETTINGS } from '../types/settings';
+import { getDifficultyLabel } from '../utils/difficulty';
 import { BoardTheme } from './ChessBoard';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -54,6 +55,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onChange({ ...settings, [key]: value });
   };
 
+  const difficultyLabel = getDifficultyLabel(settings.maiaElo);
+
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div
@@ -77,21 +80,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="p-6 space-y-6 overflow-y-auto">
-          {/* Motor Ayarları */}
+          {/* Bilgisayar Ayarları */}
           <section className="space-y-4">
-            <h3 className="text-xs font-semibold text-amber-400">Yapay Zekâ ve Motor</h3>
+            <h3 className="text-xs font-semibold text-amber-400">Bilgisayar Ayarları</h3>
 
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label htmlFor="elo-slider" className="text-sm font-medium text-gray-100">
-                  Hedef Elo Gücü
+                <label htmlFor="difficulty-slider" className="text-sm font-medium text-gray-100">
+                  Bilgisayar Zorluk Derecesi
                 </label>
-                <span className="font-mono-tabular text-sm font-semibold text-amber-300">
-                  {settings.maiaElo} Elo
+                <span className="text-sm font-semibold text-amber-300">
+                  {difficultyLabel}{' '}
+                  <span className="font-mono-tabular text-xs text-gray-400 font-normal">
+                    ({settings.maiaElo})
+                  </span>
                 </span>
               </div>
               <input
-                id="elo-slider"
+                id="difficulty-slider"
                 type="range"
                 min={600}
                 max={2600}
@@ -100,22 +106,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onChange={(e) => update('maiaElo', Number(e.target.value))}
                 className="w-full accent-amber-400 cursor-pointer"
               />
-              <div className="flex items-center justify-between text-[11px] text-gray-500 mt-1 font-mono-tabular">
-                <span>600 (Acemi)</span>
-                <span>1500 (Orta)</span>
-                <span>2600 (Büyükusta)</span>
+              <div className="flex items-center justify-between text-[11px] text-gray-400 mt-1">
+                <span>Çok Kolay</span>
+                <span>Orta</span>
+                <span>Usta</span>
               </div>
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-100 mb-2">
-                Hamle Çeşitliliği (Sıcaklık)
+                Bilgisayarın Oyun Tarzı
               </label>
               <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#12151A] rounded-lg border border-white/6">
                 {[
-                  { value: 0, label: 'En Güçlü (0.0)' },
-                  { value: 0.15, label: 'Dengeli (0.15)' },
-                  { value: 0.45, label: 'Yaratıcı (0.45)' },
+                  { value: 0, label: 'En İyi Hamle' },
+                  { value: 0.15, label: 'Dengeli' },
+                  { value: 0.45, label: 'Sürprizli' },
                 ].map((opt) => (
                   <button
                     key={opt.value}
@@ -135,13 +141,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <div>
               <label className="block text-sm font-medium text-gray-100 mb-2">
-                Rakip Yanıt Hızı
+                Bilgisayarın Düşünme Süresi
               </label>
               <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#12151A] rounded-lg border border-white/6">
                 {[
-                  { value: 0, label: 'Anında' },
-                  { value: 350, label: 'Doğal (0.35s)' },
-                  { value: 800, label: 'Yavaş (0.8s)' },
+                  { value: 0, label: 'Hızlı' },
+                  { value: 350, label: 'Normal' },
+                  { value: 800, label: 'Sakin' },
                 ].map((opt) => (
                   <button
                     key={opt.value}
@@ -195,26 +201,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <div>
               <ToggleRow
-                label="Kare Koordinatları (a–h / 1–8)"
-                description="Tahtanın kenarındaki harf ve rakam etiketlerini gösterir"
+                label="Kare Harf ve Rakamları (a–h / 1–8)"
+                description="Tahtanın kenarındaki kare koordinatlarını gösterir"
                 checked={settings.showCoordinates}
                 onToggle={(v) => update('showCoordinates', v)}
               />
               <ToggleRow
-                label="Yasal Hamle İşaretleri"
-                description="Seçilen taşın gidebileceği kareleri nokta veya halka ile belirtir"
+                label="Gidilebilecek Kareleri Göster"
+                description="Taşa dokunduğunuzda oynanabilecek kareleri işaretler"
                 checked={settings.showLegalMoves}
                 onToggle={(v) => update('showLegalMoves', v)}
               />
               <ToggleRow
-                label="Son Hamle Vurgusu"
-                description="Oynanan son hamlenin başlangıç ve bitiş karelerini aydınlatır"
+                label="Son Hamleyi Vurgula"
+                description="Oynanan son hamlenin karelerini hafifçe aydınlatır"
                 checked={settings.showLastMove}
                 onToggle={(v) => update('showLastMove', v)}
               />
               <ToggleRow
                 label="Otomatik Vezir Terfisi"
-                description="Piyon son sıraya ulaştığında sormadan doğrudan Vezir yapar"
+                description="Piyon son sıraya ulaştığında sormadan Vezire çevirir"
                 checked={settings.autoQueen}
                 onToggle={(v) => update('autoQueen', v)}
               />
@@ -226,7 +232,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               />
               <ToggleRow
                 label="Kazanma Şansını Üstte Göster"
-                description="Ana panel başlığında tahmini kazanma yüzdesini gösterir"
+                description="Oyun sırasında tahmini kazanma yüzdesini üstte gösterir"
                 checked={settings.showWinChanceInHeader}
                 onToggle={(v) => update('showWinChanceInHeader', v)}
               />

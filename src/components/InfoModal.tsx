@@ -44,7 +44,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({ topic, onClose }) => {
                 Geçerken alma (en passant) ve piyon terfisi (Vezir, Kale, Fil veya At) standart FIDE kurallarına göre otomatik uygulanır.
               </p>
               <p>
-                Maia-3 motoru, klasik satranç motorlarının aksine gerçek insan oyunlarından eğitilmiş sinir ağı ile seçtiğiniz Elo seviyesine uygun doğal hamleler üretir.
+                Bilgisayar rakip, seçtiğiniz zorluk derecesine uygun şekilde insan oyunlarına yakın, doğal hamleler üretir.
               </p>
             </>
           )}

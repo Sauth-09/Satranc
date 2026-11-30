@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, SlidersHorizontal } from 'lucide-react';
+import { getDifficultyLabel } from '../utils/difficulty';
 import { BoardTheme } from './ChessBoard';
 
 export type GameMode = 'bot' | 'local';
@@ -22,11 +23,11 @@ interface NewGameModalProps {
   onStart: (config: GameConfig) => void;
 }
 
-const ELO_PRESETS = [
-  { value: 1100, label: '1100', hint: 'Başlangıç' },
-  { value: 1500, label: '1500', hint: 'Orta' },
-  { value: 1900, label: '1900', hint: 'İleri' },
-  { value: 2200, label: '2200', hint: 'Usta' },
+const DIFFICULTY_PRESETS = [
+  { value: 1100, label: 'Kolay' },
+  { value: 1500, label: 'Orta' },
+  { value: 1900, label: 'Zor' },
+  { value: 2200, label: 'Usta' },
 ];
 
 export const NewGameModal: React.FC<NewGameModalProps> = ({
@@ -114,23 +115,26 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             <>
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-medium text-gray-400">Zorluk Seviyesi</label>
-                  <span className="font-mono-tabular text-xs text-amber-300">{maiaElo} Elo</span>
+                  <label className="text-xs font-medium text-gray-400">
+                    Bilgisayar Zorluk Derecesi
+                  </label>
+                  <span className="text-xs font-medium text-amber-300">
+                    {getDifficultyLabel(maiaElo)}
+                  </span>
                 </div>
                 <div className="grid grid-cols-4 gap-1.5 p-1 bg-[#12151A] rounded-lg border border-white/5">
-                  {ELO_PRESETS.map((opt) => (
+                  {DIFFICULTY_PRESETS.map((opt) => (
                     <button
                       key={opt.value}
                       type="button"
                       onClick={() => setMaiaElo(opt.value)}
-                      className={`min-h-[48px] py-1.5 px-2 rounded-md transition-colors flex flex-col items-center justify-center cursor-pointer ${
+                      className={`min-h-[44px] py-2 px-2 text-sm font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                         maiaElo === opt.value
                           ? 'bg-[#262C36] text-white shadow-sm'
                           : 'text-gray-400 hover:text-gray-200'
                       }`}
                     >
-                      <span className="text-sm font-mono-tabular font-semibold">{opt.label}</span>
-                      <span className="text-[11px] text-gray-400">{opt.hint}</span>
+                      {opt.label}
                     </button>
                   ))}
                 </div>

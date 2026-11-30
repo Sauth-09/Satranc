@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Chess, Square } from 'chess.js';
 import { Copy, Check, Cpu, Sparkles } from 'lucide-react';
 import { EnrichedCandidate, MaiaLoadState, maiaEngine } from '../engine/maiaEngine';
+import { getDifficultyLabel } from '../utils/difficulty';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { MoveWdl } from 'maia3-js/web';
 
@@ -129,7 +130,9 @@ export const DetailedInfoPanel: React.FC<DetailedInfoPanelProps> = ({
 
         {activeCandidates.length > 0 && (
           <div className="space-y-1.5">
-            <p className="text-xs font-medium text-gray-400">Aday Hamleler ({maiaElo} Elo tahmini)</p>
+            <p className="text-xs font-medium text-gray-400">
+              Olası Hamleler ({getDifficultyLabel(maiaElo)} Zorluk)
+            </p>
             <div className="rounded-lg border border-white/8 overflow-hidden bg-[#12151A]">
               <div className="grid grid-cols-[1fr_80px_80px] px-3 py-1.5 text-[11px] font-medium text-gray-500 border-b border-white/6">
                 <span>Hamle</span>
