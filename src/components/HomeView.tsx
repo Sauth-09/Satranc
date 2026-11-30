@@ -1,8 +1,7 @@
 import React from 'react';
-import { ChevronRight, Gamepad2, Plus, Share2, SlidersHorizontal, User, Users } from 'lucide-react';
+import { ChevronRight, Gamepad2, Plus, Share2, User, Users } from 'lucide-react';
 import { PlayerStatsSummary } from '../types/localGames';
 import { UnifiedGameCardItem } from '../utils/localGamesStorage';
-import { MiniBoard } from './MiniBoard';
 
 interface HomeViewProps {
   displayName: string;
@@ -16,9 +15,7 @@ interface HomeViewProps {
   onOpenGames: () => void;
   onOpenFriends: () => void;
   onOpenProfile: () => void;
-  onOpenSettings: () => void;
   onOpenShare: () => void;
-  onResumeGame: (item: UnifiedGameCardItem) => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -33,12 +30,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenGames,
   onOpenFriends,
   onOpenProfile,
-  onOpenSettings,
   onOpenShare,
-  onResumeGame,
 }) => {
   const myTurnCount = activeGames.filter((g) => g.isMyTurn).length;
-  const previewGames = activeGames.slice(0, 3);
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -144,83 +138,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
       </section>
 
-      {/* Active Games Preview */}
-      {previewGames.length > 0 && (
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-gray-200">
-              Devam Eden Maçların
-            </h2>
-            <button
-              type="button"
-              onClick={onOpenGames}
-              className="text-xs font-medium text-amber-300 hover:text-amber-200 transition-colors cursor-pointer"
-            >
-              Tümünü Gör ({activeGames.length})
-            </button>
-          </div>
-
-          <div className="space-y-2.5">
-            {previewGames.map((item) => (
-              <div
-                key={item.key}
-                className={`p-3 rounded-xl bg-[#1C2129] border flex items-center gap-3.5 ${
-                  item.isMyTurn ? 'border-amber-400/35' : 'border-white/8'
-                }`}
-              >
-                <MiniBoard fen={item.fen} flipped={item.flipped} className="w-18 h-18 sm:w-20 sm:h-20" />
-
-                <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
-                  <div className="min-w-0 space-y-0.5 sm:space-y-1">
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${
-                          item.isMyTurn
-                            ? 'bg-amber-400'
-                            : item.isWaitingOpponent
-                              ? 'bg-sky-400'
-                              : 'bg-gray-500'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span
-                        className={
-                          item.isMyTurn
-                            ? 'font-semibold text-amber-300'
-                            : 'font-medium text-gray-300'
-                        }
-                      >
-                        {item.statusLabel}
-                      </span>
-                    </div>
-                    <p className="text-sm font-semibold text-gray-100 truncate">{item.title}</p>
-                    <p className="text-xs text-gray-400 truncate">{item.subtitle}</p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onResumeGame(item)}
-                    className="self-start sm:self-auto min-h-[40px] sm:min-h-[42px] px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    Devam Et
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
       {/* Subtle Secondary Utilities */}
       <div className="pt-1 flex items-center justify-center gap-3 text-xs">
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/8 text-gray-300 transition-colors cursor-pointer"
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-          <span>Ayarlar &amp; Kurallar</span>
-        </button>
         <button
           type="button"
           onClick={onOpenShare}

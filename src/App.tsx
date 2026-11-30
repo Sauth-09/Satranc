@@ -1561,9 +1561,7 @@ export function App() {
             onOpenGames={() => navigateToScreen('games')}
             onOpenFriends={() => navigateToScreen('friends')}
             onOpenProfile={() => navigateToScreen('profile')}
-            onOpenSettings={() => setSettingsOpen(true)}
             onOpenShare={() => setShareOpen(true)}
-            onResumeGame={handleResumeUnifiedGame}
           />
         )}
 
