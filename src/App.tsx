@@ -15,6 +15,8 @@ import {
   Handshake,
   Users,
   ArrowRight,
+  MessageCircle,
+  Share2,
 } from 'lucide-react';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { MoveWdl } from 'maia3-js/web';
@@ -278,6 +280,7 @@ export function App() {
   const [chatMessages, setChatMessages] = useState<GameMessageDoc[]>([]);
   const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
   const [copiedRoomLink, setCopiedRoomLink] = useState<boolean>(false);
+  const [copiedAppLink, setCopiedAppLink] = useState<boolean>(false);
   const [rematchBusy, setRematchBusy] = useState<boolean>(false);
 
   const prevOnlineMovesLenRef = useRef<number>(0);
@@ -937,6 +940,24 @@ export function App() {
     navigator.clipboard.writeText(shareUrl).then(() => {
       setCopiedRoomLink(true);
       window.setTimeout(() => setCopiedRoomLink(false), 1800);
+    });
+  };
+
+  const appShareUrl = useMemo(() => {
+    if (typeof window === 'undefined') return 'https://sauth-09.github.io/Satranc/';
+    return `${window.location.origin}${window.location.pathname}`;
+  }, []);
+
+  const whatsappShareHref = useMemo(() => {
+    const text = `Hadi birlikte satranç oynayalım! Kurulum gerektirmeyen sade satranç oyunu: ${appShareUrl}`;
+    return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  }, [appShareUrl]);
+
+  const handleCopyAppLink = () => {
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(appShareUrl).then(() => {
+      setCopiedAppLink(true);
+      window.setTimeout(() => setCopiedAppLink(false), 1800);
     });
   };
 
@@ -1849,6 +1870,31 @@ export function App() {
             Lisans
           </button>
         </div>
+
+        {/* Bottom App Share Bar */}
+        <footer className="mt-5 pt-4 border-t border-white/6 flex flex-wrap items-center justify-center gap-2.5 pb-2">
+          <a
+            href={whatsappShareHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-medium text-emerald-300 transition-colors whitespace-nowrap"
+          >
+            <MessageCircle className="w-4 h-4 shrink-0" />
+            <span>Uygulamayı WhatsApp&apos;ta Paylaş</span>
+          </a>
+          <button
+            type="button"
+            onClick={handleCopyAppLink}
+            className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-300 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+          >
+            {copiedAppLink ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            ) : (
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>{copiedAppLink ? 'Bağlantı Kopyalandı' : 'Bağlantıyı Kopyala'}</span>
+          </button>
+        </footer>
       </main>
 
       <NewGameModal
