@@ -4,9 +4,8 @@ import {
   RotateCcw,
   Lightbulb,
   ArrowUpDown,
-  Volume2,
-  VolumeX,
   Flag,
+  SlidersHorizontal,
   ChevronFirst,
   ChevronLeft,
   ChevronRight,
@@ -14,16 +13,20 @@ import {
   Copy,
   Check,
 } from 'lucide-react';
+import { MoveWdl } from 'maia3-js/web';
 import { ChessBoard } from './components/ChessBoard';
 import { ChessPiece } from './components/ChessPiece';
 import { GameConfig, NewGameModal, TimeControlOption } from './components/NewGameModal';
 import { InfoModal, InfoTopic } from './components/InfoModal';
-import { PWAInstallButton } from './components/PWAInstallButton';
+import { SettingsModal } from './components/SettingsModal';
+import { DetailedInfoPanel } from './components/DetailedInfoPanel';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { maiaEngine, MaiaLoadState } from './engine/maiaEngine';
+import { EnrichedCandidate, maiaEngine, MaiaLoadState } from './engine/maiaEngine';
+import { AppSettings, loadSettings, saveSettings } from './types/settings';
 import { soundEngine } from './utils/sound';
 
 type GameStatus = 'PLAYING' | 'GAME_OVER';
+type PanelTab = 'moves' | 'details';
 
 interface MoveRecord {
   san: string;
@@ -131,16 +134,16 @@ function computeCapturedAndMaterial(fen: string) {
   };
 }
 
-const DEFAULT_CONFIG: GameConfig = {
-  mode: 'bot',
-  maiaElo: 1500,
-  playerColor: 'w',
-  timeControl: 'untimed',
-  boardTheme: 'walnut',
-};
-
 export function App() {
-  const [config, setConfig] = useState<GameConfig>(DEFAULT_CONFIG);
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [config, setConfig] = useState<GameConfig>(() => ({
+    mode: 'bot',
+    maiaElo: loadSettings().maiaElo,
+    playerColor: 'w',
+    timeControl: 'untimed',
+    boardTheme: loadSettings().boardTheme,
+  }));
+
   const [humanColor, setHumanColor] = useState<Color>('w');
   const [fen, setFen] = useState<string>(() => new Chess().fen());
   const [history, setHistory] = useState<MoveRecord[]>([]);
@@ -149,12 +152,18 @@ export function App() {
   const [status, setStatus] = useState<GameStatus>('PLAYING');
   const [result, setResult] = useState<GameResult | null>(null);
   const [hintMove, setHintMove] = useState<{ from: Square; to: Square } | null>(null);
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [botThinking, setBotThinking] = useState<boolean>(false);
   const [maiaState, setMaiaState] = useState<MaiaLoadState>('idle');
   const [maiaProgress, setMaiaProgress] = useState<number>(0);
+
+  const [lastWdl, setLastWdl] = useState<MoveWdl | null>(null);
+  const [lastCandidates, setLastCandidates] = useState<EnrichedCandidate[]>([]);
+  const [lastEngineSource, setLastEngineSource] = useState<'maia3' | 'fallback' | null>(null);
   const [winChance, setWinChance] = useState<number | null>(null);
+
+  const [activeTab, setActiveTab] = useState<PanelTab>('moves');
   const [newGameOpen, setNewGameOpen] = useState<boolean>(false);
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [infoTopic, setInfoTopic] = useState<InfoTopic>(null);
   const [copiedPgn, setCopiedPgn] = useState<boolean>(false);
 
@@ -165,7 +174,16 @@ export function App() {
   const liveChess = useMemo(() => new Chess(fen), [fen]);
   const liveTurn = liveChess.turn();
 
-  // Subscribe to Maia-3 model download/load progress
+  const handleSettingsChange = useCallback((next: AppSettings) => {
+    setSettings(next);
+    saveSettings(next);
+    setConfig((prev) => ({
+      ...prev,
+      maiaElo: next.maiaElo,
+      boardTheme: next.boardTheme,
+    }));
+  }, []);
+
   useEffect(() => {
     const unsubscribe = maiaEngine.subscribe((nextState, nextProgress) => {
       setMaiaState(nextState);
@@ -174,7 +192,6 @@ export function App() {
     return unsubscribe;
   }, []);
 
-  // Preload Maia-3 model in the background when playing against AI
   useEffect(() => {
     if (config.mode === 'bot') {
       maiaEngine.ensureLoaded().catch(() => {});
@@ -195,34 +212,47 @@ export function App() {
     return { from: history[idx].from, to: history[idx].to };
   }, [history, reviewIndex]);
 
-  const startNewGame = useCallback((nextConfig: GameConfig) => {
-    const resolvedHuman: Color =
-      nextConfig.mode === 'local'
-        ? 'w'
-        : nextConfig.playerColor === 'random'
-          ? Math.random() < 0.5
-            ? 'w'
-            : 'b'
-          : nextConfig.playerColor;
+  const startNewGame = useCallback(
+    (nextConfig: GameConfig) => {
+      const resolvedHuman: Color =
+        nextConfig.mode === 'local'
+          ? 'w'
+          : nextConfig.playerColor === 'random'
+            ? Math.random() < 0.5
+              ? 'w'
+              : 'b'
+            : nextConfig.playerColor;
 
-    const fresh = new Chess();
-    const tc = parseTimeControl(nextConfig.timeControl);
+      const fresh = new Chess();
+      const tc = parseTimeControl(nextConfig.timeControl);
 
-    setConfig(nextConfig);
-    setHumanColor(resolvedHuman);
-    setFen(fresh.fen());
-    setHistory([]);
-    setReviewIndex(null);
-    setFlipped(nextConfig.mode === 'bot' && resolvedHuman === 'b');
-    setStatus('PLAYING');
-    setResult(null);
-    setHintMove(null);
-    setBotThinking(false);
-    setWinChance(null);
-    setWhiteTimeMs(tc ? tc.initialMs : 0);
-    setBlackTimeMs(tc ? tc.initialMs : 0);
-    setNewGameOpen(false);
-  }, []);
+      const updatedSettings: AppSettings = {
+        ...settings,
+        maiaElo: nextConfig.maiaElo,
+        boardTheme: nextConfig.boardTheme,
+      };
+      setSettings(updatedSettings);
+      saveSettings(updatedSettings);
+
+      setConfig(nextConfig);
+      setHumanColor(resolvedHuman);
+      setFen(fresh.fen());
+      setHistory([]);
+      setReviewIndex(null);
+      setFlipped(nextConfig.mode === 'bot' && resolvedHuman === 'b');
+      setStatus('PLAYING');
+      setResult(null);
+      setHintMove(null);
+      setBotThinking(false);
+      setLastWdl(null);
+      setLastCandidates([]);
+      setWinChance(null);
+      setWhiteTimeMs(tc ? tc.initialMs : 0);
+      setBlackTimeMs(tc ? tc.initialMs : 0);
+      setNewGameOpen(false);
+    },
+    [settings],
+  );
 
   const commitMove = useCallback(
     (from: Square, to: Square, promotion: PieceSymbol = 'q'): boolean => {
@@ -233,7 +263,7 @@ export function App() {
       try {
         move = nextChess.move({ from, to, promotion });
       } catch {
-        soundEngine.play('illegal');
+        if (settings.soundMove) soundEngine.play('illegal');
         return false;
       }
 
@@ -259,27 +289,40 @@ export function App() {
       setHistory((prev) => [...prev, nextRecord]);
       setHintMove(null);
 
+      if (config.mode === 'local' && settings.autoFlipLocal && !nextChess.isGameOver()) {
+        setFlipped(nextChess.turn() === 'b');
+      }
+
       const gameOver = evaluateGameOver(nextChess);
       if (gameOver) {
         setStatus('GAME_OVER');
         setResult(gameOver);
-        soundEngine.play('gameover');
+        if (settings.soundAlerts) soundEngine.play('gameover');
       } else if (nextChess.inCheck()) {
-        soundEngine.play('check');
+        if (settings.soundAlerts) soundEngine.play('check');
       } else if (move.isKingsideCastle() || move.isQueensideCastle()) {
-        soundEngine.play('castle');
+        if (settings.soundMove) soundEngine.play('castle');
       } else if (move.isCapture()) {
-        soundEngine.play('capture');
+        if (settings.soundMove) soundEngine.play('capture');
       } else {
-        soundEngine.play('move');
+        if (settings.soundMove) soundEngine.play('move');
       }
 
       return true;
     },
-    [config.timeControl, fen, history.length, reviewIndex, status],
+    [
+      config.mode,
+      config.timeControl,
+      fen,
+      history.length,
+      reviewIndex,
+      settings.autoFlipLocal,
+      settings.soundAlerts,
+      settings.soundMove,
+      status,
+    ],
   );
 
-  // Maia-3 turn execution
   useEffect(() => {
     if (status !== 'PLAYING') return;
     if (config.mode !== 'bot') return;
@@ -293,30 +336,43 @@ export function App() {
       const prediction = await maiaEngine.predictMove({
         fen,
         priorMoves,
-        elo: config.maiaElo,
+        elo: settings.maiaElo,
+        temperature: settings.temperature,
+        topK: 5,
       });
 
       if (cancelled) return;
       setBotThinking(false);
 
       if (prediction) {
+        setLastWdl(prediction.wdl);
+        setLastCandidates(prediction.candidates);
+        setLastEngineSource(prediction.engineSource);
         if (prediction.winProbability !== null) {
-          // Win probability from human perspective
-          const humanWin = 1 - prediction.winProbability;
-          setWinChance(Math.round(humanWin * 100));
+          setWinChance(Math.round((1 - prediction.winProbability) * 100));
         }
         commitMove(prediction.from, prediction.to, prediction.promotion ?? 'q');
       }
-    }, 320);
+    }, settings.botDelayMs);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
       setBotThinking(false);
     };
-  }, [commitMove, config.maiaElo, config.mode, fen, history, humanColor, liveTurn, status]);
+  }, [
+    commitMove,
+    config.mode,
+    fen,
+    history,
+    humanColor,
+    liveTurn,
+    settings.botDelayMs,
+    settings.maiaElo,
+    settings.temperature,
+    status,
+  ]);
 
-  // Clock countdown when timed and at least 1 move played
   useEffect(() => {
     if (status !== 'PLAYING') return;
     if (config.timeControl === 'untimed') return;
@@ -328,7 +384,7 @@ export function App() {
           if (prev <= 100) {
             setStatus('GAME_OVER');
             setResult({ winner: 'b', title: 'Siyah Kazandı', reason: 'Süre Doldu' });
-            soundEngine.play('gameover');
+            if (settings.soundAlerts) soundEngine.play('gameover');
             return 0;
           }
           return prev - 100;
@@ -338,7 +394,7 @@ export function App() {
           if (prev <= 100) {
             setStatus('GAME_OVER');
             setResult({ winner: 'w', title: 'Beyaz Kazandı', reason: 'Süre Doldu' });
-            soundEngine.play('gameover');
+            if (settings.soundAlerts) soundEngine.play('gameover');
             return 0;
           }
           return prev - 100;
@@ -347,14 +403,13 @@ export function App() {
     }, 100);
 
     return () => window.clearInterval(interval);
-  }, [config.timeControl, history.length, liveTurn, status]);
+  }, [config.timeControl, history.length, liveTurn, settings.soundAlerts, status]);
 
-  // Auto-scroll move list
   useEffect(() => {
-    if (historyScrollRef.current && reviewIndex === null) {
+    if (historyScrollRef.current && reviewIndex === null && activeTab === 'moves') {
       historyScrollRef.current.scrollTop = historyScrollRef.current.scrollHeight;
     }
-  }, [history.length, reviewIndex]);
+  }, [activeTab, history.length, reviewIndex]);
 
   const handleUndo = () => {
     if (history.length === 0 || botThinking) return;
@@ -378,16 +433,15 @@ export function App() {
       fen,
       priorMoves,
       elo: 2200,
+      temperature: 0,
+      topK: 5,
     });
     if (best) {
       setHintMove({ from: best.from, to: best.to });
+      setLastWdl(best.wdl);
+      setLastCandidates(best.candidates);
+      setLastEngineSource(best.engineSource);
     }
-  };
-
-  const handleToggleSound = () => {
-    const next = !soundEnabled;
-    soundEngine.enabled = next;
-    setSoundEnabled(next);
   };
 
   const handleResign = () => {
@@ -400,10 +454,10 @@ export function App() {
       title: winner === 'w' ? 'Beyaz Kazandı' : 'Siyah Kazandı',
       reason: 'Terk',
     });
-    soundEngine.play('gameover');
+    if (settings.soundAlerts) soundEngine.play('gameover');
   };
 
-  const handleCopyPgn = () => {
+  const pgnText = useMemo(() => {
     const pairs: string[] = [];
     for (let i = 0; i < history.length; i += 2) {
       const num = Math.floor(i / 2) + 1;
@@ -411,7 +465,10 @@ export function App() {
       const bMove = history[i + 1]?.san ?? '';
       pairs.push(bMove ? `${num}. ${wMove} ${bMove}` : `${num}. ${wMove}`);
     }
-    const pgnText = pairs.join(' ');
+    return pairs.join(' ');
+  }, [history]);
+
+  const handleCopyPgn = () => {
     if (navigator.clipboard && pgnText) {
       navigator.clipboard.writeText(pgnText).then(() => {
         setCopiedPgn(true);
@@ -438,9 +495,9 @@ export function App() {
   const bottomColor: Color = flipped ? 'b' : 'w';
 
   const getPlayerLabel = (c: Color) => {
-    if (config.mode === 'local') return c === 'w' ? 'Beyaz Oyuncu' : 'Siyah Oyuncu';
-    if (c === humanColor) return c === 'w' ? 'Sen (Beyaz)' : 'Sen (Siyah)';
-    return `Maia-3 · ${config.maiaElo} Elo`;
+    if (config.mode === 'local') return c === 'w' ? 'Beyaz' : 'Siyah';
+    if (c === humanColor) return 'Sen';
+    return 'Bilgisayar';
   };
 
   const isBoardInteractive =
@@ -455,17 +512,17 @@ export function App() {
     if (result) return `${result.title} · ${result.reason}`;
     if (reviewIndex !== null) {
       return reviewIndex === -1
-        ? 'Başlangıç Konumu İnceleniyor'
-        : `${Math.floor(reviewIndex / 2) + 1}. Hamle İnceleniyor`;
+        ? 'Başlangıç Konumu'
+        : `${Math.floor(reviewIndex / 2) + 1}. Hamle`;
     }
     if (botThinking) {
       if (maiaState === 'loading') {
-        return `Maia-3 hazırlanıyor (%${maiaProgress})...`;
+        return `Hazırlanıyor (%${maiaProgress})...`;
       }
-      return 'Maia düşünüyor...';
+      return 'Düşünüyor...';
     }
     const turnName = liveTurn === 'w' ? 'Sıra Beyazda' : 'Sıra Siyahta';
-    const checkSuffix = liveChess.inCheck() ? ' · Şah!' : '';
+    const checkSuffix = liveChess.inCheck() ? ' · Şah' : '';
     return `${turnName}${checkSuffix}`;
   }, [botThinking, liveChess, liveTurn, maiaProgress, maiaState, result, reviewIndex]);
 
@@ -477,9 +534,9 @@ export function App() {
     const showClock = config.timeControl !== 'untimed';
 
     return (
-      <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-[#1C2129] border border-white/8">
+      <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-[#1C2129] border border-white/8">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-[#262C36] border border-white/10 p-1 shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-[#262C36] border border-white/10 p-1 shrink-0">
             <ChessPiece type="k" color={side} />
           </div>
           <div className="min-w-0">
@@ -493,22 +550,24 @@ export function App() {
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1 min-h-[18px]">
-              {captured.map((p, idx) => (
-                <div key={`${p}-${idx}`} className="w-4 h-4 opacity-90">
-                  <ChessPiece type={p} color={side === 'w' ? 'b' : 'w'} />
-                </div>
-              ))}
-              {adv > 0 && (
-                <span className="text-xs font-mono-tabular text-gray-400 ml-1">+{adv}</span>
-              )}
-            </div>
+            {(captured.length > 0 || adv > 0) && (
+              <div className="flex items-center gap-1 mt-0.5">
+                {captured.map((p, idx) => (
+                  <div key={`${p}-${idx}`} className="w-4 h-4 opacity-90">
+                    <ChessPiece type={p} color={side === 'w' ? 'b' : 'w'} />
+                  </div>
+                ))}
+                {adv > 0 && (
+                  <span className="text-xs font-mono-tabular text-gray-400 ml-1">+{adv}</span>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
         {showClock && (
           <div
-            className={`px-3 py-1.5 rounded-lg font-mono-tabular text-base font-semibold shrink-0 border ${
+            className={`px-3 py-1 rounded-lg font-mono-tabular text-base font-semibold shrink-0 border ${
               isTurn
                 ? 'bg-amber-400/15 text-amber-300 border-amber-400/30'
                 : 'bg-[#12151A] text-gray-300 border-white/8'
@@ -561,10 +620,10 @@ export function App() {
             </button>
             <button
               type="button"
-              onClick={() => setInfoTopic('license')}
+              onClick={() => setSettingsOpen(true)}
               className="hover:text-gray-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Lisans
+              Ayarlar
             </button>
           </nav>
 
@@ -580,11 +639,11 @@ export function App() {
         </div>
       </header>
 
-      {/* Main Chess Workspace */}
+      {/* Main Chess Arena */}
       <main className="flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-4 sm:py-7">
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,600px)_1fr] gap-5 lg:gap-8 items-start justify-center">
           {/* Board Column */}
-          <div className="flex flex-col gap-2.5 sm:gap-3 w-full max-w-[600px] mx-auto lg:mx-0">
+          <div className="flex flex-col gap-2.5 w-full max-w-[600px] mx-auto lg:mx-0">
             {renderPlayerBar(topColor)}
 
             <div className="relative">
@@ -595,7 +654,11 @@ export function App() {
                 playerColorLimit={playerColorLimit}
                 lastMove={displayedLastMove}
                 hintMove={reviewIndex === null ? hintMove : null}
-                theme={config.boardTheme}
+                theme={settings.boardTheme}
+                showCoordinates={settings.showCoordinates}
+                showLegalMoves={settings.showLegalMoves}
+                showLastMove={settings.showLastMove}
+                autoQueen={settings.autoQueen}
                 onMove={commitMove}
               />
 
@@ -618,8 +681,8 @@ export function App() {
 
             {renderPlayerBar(bottomColor)}
 
-            {/* Quick Mobile-First Action Strip directly under board for thumb ergonomics */}
-            <div className="grid grid-cols-5 gap-1.5 p-1.5 rounded-xl bg-[#1C2129] border border-white/8 lg:hidden">
+            {/* Mobile Quick Action Bar */}
+            <div className="grid grid-cols-5 gap-1 p-1.5 rounded-xl bg-[#1C2129] border border-white/8 lg:hidden">
               <button
                 type="button"
                 onClick={handleUndo}
@@ -645,14 +708,6 @@ export function App() {
               >
                 <ArrowUpDown className="w-4 h-4" />
                 <span>Çevir</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleToggleSound}
-                className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-white/10"
-              >
-                {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-                <span>{soundEnabled ? 'Ses' : 'Sessiz'}</span>
               </button>
               <button
                 type="button"
@@ -663,30 +718,31 @@ export function App() {
                 <Flag className="w-4 h-4" />
                 <span>Pes Et</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-white/10"
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+                <span>Ayarlar</span>
+              </button>
             </div>
           </div>
 
-          {/* Side Panel: Status, Actions, Move History & Android Install */}
+          {/* Side / Bottom Panel: Simple Moves by default + Detailed Info Tab */}
           <aside className="flex flex-col bg-[#1C2129] border border-white/8 rounded-xl overflow-hidden lg:min-h-[600px]">
-            {/* Status Header */}
-            <div className="px-5 py-4 border-b border-white/8 flex items-center justify-between gap-3">
+            {/* Clean Status & Segmented Tab Switch */}
+            <div className="px-5 py-3.5 border-b border-white/8 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h1 className="text-base font-semibold text-gray-100 truncate">{statusText}</h1>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  {config.mode === 'bot'
-                    ? `Maia-3 (${config.maiaElo} Elo)`
-                    : '2 Kişi · Yerel'}
-                  {' · '}
-                  {config.timeControl === 'untimed' ? 'Süresiz' : config.timeControl}
-                  {winChance !== null && config.mode === 'bot' && (
-                    <>
-                      {' · '}
-                      <span className="font-mono-tabular text-gray-300">Şansın %{winChance}</span>
-                    </>
-                  )}
-                </p>
+                {settings.showWinChanceInHeader && winChance !== null && config.mode === 'bot' && (
+                  <p className="text-xs font-mono-tabular text-gray-400 mt-0.5">
+                    Tahmini şans: %{winChance}
+                  </p>
+                )}
               </div>
-              {reviewIndex !== null && (
+
+              {reviewIndex !== null ? (
                 <button
                   type="button"
                   onClick={() => setReviewIndex(null)}
@@ -694,17 +750,42 @@ export function App() {
                 >
                   Canlıya Dön
                 </button>
+              ) : (
+                <div className="flex items-center gap-1 p-1 bg-[#12151A] rounded-lg border border-white/6 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('moves')}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                      activeTab === 'moves'
+                        ? 'bg-[#262C36] text-white shadow-sm'
+                        : 'text-gray-400 hover:text-gray-200'
+                    }`}
+                  >
+                    Hamleler
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('details')}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                      activeTab === 'details'
+                        ? 'bg-[#262C36] text-white shadow-sm'
+                        : 'text-gray-400 hover:text-gray-200'
+                    }`}
+                  >
+                    Ayrıntılı Bilgi
+                  </button>
+                </div>
               )}
             </div>
 
-            {/* Subtle Maia-3 download progress bar when loading on first use */}
+            {/* Subtle model download progress only while downloading */}
             {config.mode === 'bot' && maiaState === 'loading' && (
-              <div className="px-5 py-2.5 border-b border-white/8 bg-[#171B22]">
-                <div className="flex items-center justify-between text-xs text-gray-400 mb-1.5">
-                  <span>Maia-3 sinir ağı yükleniyor</span>
+              <div className="px-5 py-2 border-b border-white/8 bg-[#171B22]">
+                <div className="flex items-center justify-between text-xs text-gray-400 mb-1">
+                  <span>Motor hazırlanıyor</span>
                   <span className="font-mono-tabular">%{maiaProgress}</span>
                 </div>
-                <div className="w-full h-1.5 bg-[#12151A] rounded-full overflow-hidden">
+                <div className="w-full h-1 bg-[#12151A] rounded-full overflow-hidden">
                   <div
                     className="h-full bg-amber-400 transition-all duration-150"
                     style={{ width: `${Math.max(6, maiaProgress)}%` }}
@@ -714,12 +795,12 @@ export function App() {
             )}
 
             {/* Desktop Action Toolbar */}
-            <div className="hidden lg:grid px-4 py-3 border-b border-white/8 grid-cols-5 gap-2">
+            <div className="hidden lg:grid px-4 py-2.5 border-b border-white/8 grid-cols-5 gap-1.5">
               <button
                 type="button"
                 onClick={handleUndo}
                 disabled={history.length === 0 || botThinking}
-                className="min-h-[44px] flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+                className="min-h-[42px] flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
                 title="Son hamleyi geri al"
               >
                 <RotateCcw className="w-4 h-4" />
@@ -730,8 +811,8 @@ export function App() {
                 type="button"
                 onClick={handleHint}
                 disabled={status !== 'PLAYING' || reviewIndex !== null || botThinking}
-                className="min-h-[44px] flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
-                title="En iyi hamleyi öner"
+                className="min-h-[42px] flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+                title="Hamle öner"
               >
                 <Lightbulb className="w-4 h-4" />
                 <span>İpucu</span>
@@ -740,7 +821,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setFlipped((f) => !f)}
-                className="min-h-[44px] flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                className="min-h-[42px] flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
                 title="Tahtayı çevir"
               >
                 <ArrowUpDown className="w-4 h-4" />
@@ -749,181 +830,191 @@ export function App() {
 
               <button
                 type="button"
-                onClick={handleToggleSound}
-                className="min-h-[44px] flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
-                title={soundEnabled ? 'Sesleri kapat' : 'Sesleri aç'}
-              >
-                {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-                <span>{soundEnabled ? 'Ses' : 'Sessiz'}</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={handleResign}
                 disabled={status !== 'PLAYING'}
-                className="min-h-[44px] flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-red-300 hover:bg-red-500/10 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
-                title="Oyunu terk et"
+                className="min-h-[42px] flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-red-300 hover:bg-red-500/10 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+                title="Pes et"
               >
                 <Flag className="w-4 h-4" />
                 <span>Pes Et</span>
               </button>
-            </div>
-
-            {/* Move History Header */}
-            <div className="px-5 py-3 border-b border-white/8 flex items-center justify-between">
-              <span className="text-xs font-semibold text-gray-400">Hamle Geçmişi</span>
-              {history.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleCopyPgn}
-                  className="flex items-center gap-1.5 text-xs font-medium text-gray-400 hover:text-gray-100 transition-colors cursor-pointer"
-                >
-                  {copiedPgn ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                  <span>{copiedPgn ? 'Kopyalandı' : 'PGN Kopyala'}</span>
-                </button>
-              )}
-            </div>
-
-            {/* Move History List */}
-            <div
-              ref={historyScrollRef}
-              className="flex-1 overflow-y-auto px-4 py-3 max-h-[260px] lg:max-h-[340px]"
-            >
-              {movePairs.length === 0 ? (
-                <div className="h-full min-h-[140px] flex flex-col items-center justify-center text-center px-4">
-                  <p className="text-sm text-gray-400">Henüz hamle yapılmadı.</p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Başlamak için bir Beyaz taşa dokunun veya sürükleyin.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  {movePairs.map((pair) => (
-                    <div
-                      key={pair.number}
-                      className="grid grid-cols-[40px_1fr_1fr] items-center gap-1 text-sm font-mono-tabular"
-                    >
-                      <span className="text-gray-500 text-xs pl-2">{pair.number}.</span>
-                      {pair.white && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setReviewIndex(
-                              pair.white!.idx === history.length - 1 ? null : pair.white!.idx,
-                            )
-                          }
-                          className={`min-h-[36px] text-left px-2.5 py-1.5 rounded-md transition-colors cursor-pointer ${
-                            (reviewIndex === null && pair.white.idx === history.length - 1) ||
-                            reviewIndex === pair.white.idx
-                              ? 'bg-amber-400/20 text-amber-300 font-semibold'
-                              : 'text-gray-200 hover:bg-white/5'
-                          }`}
-                        >
-                          {pair.white.san}
-                        </button>
-                      )}
-                      {pair.black ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setReviewIndex(
-                              pair.black!.idx === history.length - 1 ? null : pair.black!.idx,
-                            )
-                          }
-                          className={`min-h-[36px] text-left px-2.5 py-1.5 rounded-md transition-colors cursor-pointer ${
-                            (reviewIndex === null && pair.black.idx === history.length - 1) ||
-                            reviewIndex === pair.black.idx
-                              ? 'bg-amber-400/20 text-amber-300 font-semibold'
-                              : 'text-gray-200 hover:bg-white/5'
-                          }`}
-                        >
-                          {pair.black.san}
-                        </button>
-                      ) : (
-                        <span />
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* History Step Controls + Match Setup */}
-            <div className="px-4 py-3 border-t border-white/8 bg-[#171B22] flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={history.length === 0 || reviewIndex === -1}
-                  onClick={() => setReviewIndex(-1)}
-                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-                  aria-label="İlk konum"
-                >
-                  <ChevronFirst className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={history.length === 0 || reviewIndex === -1}
-                  onClick={() => {
-                    if (reviewIndex === null) {
-                      setReviewIndex(history.length >= 2 ? history.length - 2 : -1);
-                    } else {
-                      setReviewIndex(reviewIndex <= 0 ? -1 : reviewIndex - 1);
-                    }
-                  }}
-                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-                  aria-label="Önceki hamle"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={reviewIndex === null}
-                  onClick={() => {
-                    if (reviewIndex === null) return;
-                    if (reviewIndex + 1 >= history.length - 1) {
-                      setReviewIndex(null);
-                    } else {
-                      setReviewIndex(reviewIndex + 1);
-                    }
-                  }}
-                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-                  aria-label="Sonraki hamle"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={reviewIndex === null}
-                  onClick={() => setReviewIndex(null)}
-                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-                  aria-label="Son hamle"
-                >
-                  <ChevronLast className="w-4 h-4" />
-                </button>
-              </div>
 
               <button
                 type="button"
-                onClick={() => setNewGameOpen(true)}
-                className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-gray-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                onClick={() => setSettingsOpen(true)}
+                className="min-h-[42px] flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+                title="Ayrıntılı ayarlar"
               >
-                Maç Ayarları
+                <SlidersHorizontal className="w-4 h-4" />
+                <span>Ayarlar</span>
               </button>
             </div>
 
-            {/* Android / Mobile PWA Install Action */}
-            <div className="px-4 py-3 border-t border-white/8 bg-[#171B22]">
-              <PWAInstallButton />
-            </div>
+            {activeTab === 'moves' ? (
+              <>
+                <div className="px-5 py-2.5 border-b border-white/8 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-gray-400">Hamle Geçmişi</span>
+                  {history.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleCopyPgn}
+                      className="flex items-center gap-1.5 text-xs font-medium text-gray-400 hover:text-gray-100 transition-colors cursor-pointer"
+                    >
+                      {copiedPgn ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>{copiedPgn ? 'Kopyalandı' : 'PGN Kopyala'}</span>
+                    </button>
+                  )}
+                </div>
+
+                <div
+                  ref={historyScrollRef}
+                  className="flex-1 overflow-y-auto px-4 py-3 max-h-[260px] lg:max-h-[380px]"
+                >
+                  {movePairs.length === 0 ? (
+                    <div className="h-full min-h-[140px] flex flex-col items-center justify-center text-center px-4">
+                      <p className="text-sm text-gray-400">Henüz hamle yapılmadı.</p>
+                      <p className="text-xs text-gray-500 mt-1">
+                        Taşlara dokunarak veya sürükleyerek başlayın.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      {movePairs.map((pair) => (
+                        <div
+                          key={pair.number}
+                          className="grid grid-cols-[40px_1fr_1fr] items-center gap-1 text-sm font-mono-tabular"
+                        >
+                          <span className="text-gray-500 text-xs pl-2">{pair.number}.</span>
+                          {pair.white && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReviewIndex(
+                                  pair.white!.idx === history.length - 1 ? null : pair.white!.idx,
+                                )
+                              }
+                              className={`min-h-[36px] text-left px-2.5 py-1.5 rounded-md transition-colors cursor-pointer ${
+                                (reviewIndex === null && pair.white.idx === history.length - 1) ||
+                                reviewIndex === pair.white.idx
+                                  ? 'bg-amber-400/20 text-amber-300 font-semibold'
+                                  : 'text-gray-200 hover:bg-white/5'
+                              }`}
+                            >
+                              {pair.white.san}
+                            </button>
+                          )}
+                          {pair.black ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReviewIndex(
+                                  pair.black!.idx === history.length - 1 ? null : pair.black!.idx,
+                                )
+                              }
+                              className={`min-h-[36px] text-left px-2.5 py-1.5 rounded-md transition-colors cursor-pointer ${
+                                (reviewIndex === null && pair.black.idx === history.length - 1) ||
+                                reviewIndex === pair.black.idx
+                                  ? 'bg-amber-400/20 text-amber-300 font-semibold'
+                                  : 'text-gray-200 hover:bg-white/5'
+                              }`}
+                            >
+                              {pair.black.san}
+                            </button>
+                          ) : (
+                            <span />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="px-4 py-2.5 border-t border-white/8 bg-[#171B22] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={history.length === 0 || reviewIndex === -1}
+                      onClick={() => setReviewIndex(-1)}
+                      className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                      aria-label="İlk konum"
+                    >
+                      <ChevronFirst className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={history.length === 0 || reviewIndex === -1}
+                      onClick={() => {
+                        if (reviewIndex === null) {
+                          setReviewIndex(history.length >= 2 ? history.length - 2 : -1);
+                        } else {
+                          setReviewIndex(reviewIndex <= 0 ? -1 : reviewIndex - 1);
+                        }
+                      }}
+                      className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                      aria-label="Önceki hamle"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewIndex === null}
+                      onClick={() => {
+                        if (reviewIndex === null) return;
+                        if (reviewIndex + 1 >= history.length - 1) {
+                          setReviewIndex(null);
+                        } else {
+                          setReviewIndex(reviewIndex + 1);
+                        }
+                      }}
+                      className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                      aria-label="Sonraki hamle"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewIndex === null}
+                      onClick={() => setReviewIndex(null)}
+                      className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                      aria-label="Son hamle"
+                    >
+                      <ChevronLast className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(true)}
+                    className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-gray-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    Ayarlar
+                  </button>
+                </div>
+              </>
+            ) : (
+              <DetailedInfoPanel
+                fen={displayedFen}
+                pgnText={pgnText}
+                priorMoves={history.map((m) => m.uci)}
+                moveCount={history.length}
+                maiaElo={settings.maiaElo}
+                maiaState={maiaState}
+                maiaProgress={maiaProgress}
+                lastWdl={lastWdl}
+                lastCandidates={lastCandidates}
+                lastEngineSource={lastEngineSource}
+                onHighlightMove={(from, to) => setHintMove({ from, to })}
+              />
+            )}
           </aside>
         </div>
 
         {/* Compact Mobile Footer Links */}
-        <div className="mt-5 flex md:hidden items-center justify-center gap-6 text-xs text-gray-400">
+        <div className="mt-4 flex md:hidden items-center justify-center gap-6 text-xs text-gray-400">
           <button type="button" onClick={() => setInfoTopic('rules')} className="py-2 hover:text-gray-200">
             Kurallar
           </button>
@@ -940,7 +1031,15 @@ export function App() {
         open={newGameOpen}
         currentConfig={config}
         onClose={() => setNewGameOpen(false)}
+        onOpenSettings={() => setSettingsOpen(true)}
         onStart={startNewGame}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        settings={settings}
+        onChange={handleSettingsChange}
+        onClose={() => setSettingsOpen(false)}
       />
 
       <InfoModal topic={infoTopic} onClose={() => setInfoTopic(null)} />

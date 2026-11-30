@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Chess, Color, Move, PieceSymbol, Square } from 'chess.js';
 import { ChessPiece } from './ChessPiece';
 
-export type BoardTheme = 'walnut' | 'green' | 'slate';
+export type BoardTheme = 'walnut' | 'green' | 'slate' | 'ebony';
 
 const BOARD_THEMES: Record<
   BoardTheme,
@@ -32,6 +32,14 @@ const BOARD_THEMES: Record<
     frame: '#1B212A',
     border: '#303B4B',
   },
+  ebony: {
+    light: '#C5CAD2',
+    dark: '#4F5764',
+    coordLight: '#353B45',
+    coordDark: '#E6E9EE',
+    frame: '#171A20',
+    border: '#2D323D',
+  },
 };
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
@@ -60,6 +68,10 @@ interface ChessBoardProps {
   lastMove: { from: Square; to: Square } | null;
   hintMove: { from: Square; to: Square } | null;
   theme: BoardTheme;
+  showCoordinates?: boolean;
+  showLegalMoves?: boolean;
+  showLastMove?: boolean;
+  autoQueen?: boolean;
   onMove: (from: Square, to: Square, promotion?: PieceSymbol) => boolean;
 }
 
@@ -71,6 +83,10 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   lastMove,
   hintMove,
   theme,
+  showCoordinates = true,
+  showLegalMoves = true,
+  showLastMove = true,
+  autoQueen = false,
   onMove,
 }) => {
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
@@ -126,6 +142,14 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
     const isPromo = moves.some((m) => Boolean(m.promotion));
     if (isPromo) {
+      if (autoQueen) {
+        const moved = onMove(from, to, 'q');
+        if (moved) {
+          setSelectedSquare(null);
+          setDraggedFrom(null);
+        }
+        return moved;
+      }
       const piece = chess.get(from);
       if (piece) {
         setPromotionPending({ from, to, color: piece.color });
@@ -213,15 +237,15 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
             const isLight = (boardRow + boardCol) % 2 === 0;
 
             const isSelected = selectedSquare === square;
-            const isLastMove = lastMove?.from === square || lastMove?.to === square;
+            const isLastMove = showLastMove && (lastMove?.from === square || lastMove?.to === square);
             const isHint = hintMove?.from === square || hintMove?.to === square;
             const isKingCheck = kingInCheckSquare === square;
-            const isLegalTarget = legalTargets.has(square);
+            const isLegalTarget = showLegalMoves && legalTargets.has(square);
             const isCaptureTarget =
               isLegalTarget && Boolean(piece || legalTargets.get(square)?.some((m) => m.isCapture()));
 
-            const showRankLabel = colVisualIdx === 0;
-            const showFileLabel = rowVisualIdx === 7;
+            const showRankLabel = showCoordinates && colVisualIdx === 0;
+            const showFileLabel = showCoordinates && rowVisualIdx === 7;
             const labelColor = isLight ? palette.coordLight : palette.coordDark;
 
             return (

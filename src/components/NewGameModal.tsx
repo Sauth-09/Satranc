@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
-import { X } from 'lucide-react';
-import { MaiaElo } from '../engine/maiaEngine';
+import React, { useState, useEffect } from 'react';
+import { X, SlidersHorizontal } from 'lucide-react';
 import { BoardTheme } from './ChessBoard';
 
 export type GameMode = 'bot' | 'local';
@@ -9,7 +8,7 @@ export type TimeControlOption = 'untimed' | '180+2' | '300+0' | '600+0';
 
 export interface GameConfig {
   mode: GameMode;
-  maiaElo: MaiaElo;
+  maiaElo: number;
   playerColor: ColorPreference;
   timeControl: TimeControlOption;
   boardTheme: BoardTheme;
@@ -19,10 +18,11 @@ interface NewGameModalProps {
   open: boolean;
   currentConfig: GameConfig;
   onClose: () => void;
+  onOpenSettings: () => void;
   onStart: (config: GameConfig) => void;
 }
 
-const MAIA_ELO_OPTIONS: { value: MaiaElo; label: string; hint: string }[] = [
+const ELO_PRESETS = [
   { value: 1100, label: '1100', hint: 'Başlangıç' },
   { value: 1500, label: '1500', hint: 'Orta' },
   { value: 1900, label: '1900', hint: 'İleri' },
@@ -33,13 +33,24 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   open,
   currentConfig,
   onClose,
+  onOpenSettings,
   onStart,
 }) => {
   const [mode, setMode] = useState<GameMode>(currentConfig.mode);
-  const [maiaElo, setMaiaElo] = useState<MaiaElo>(currentConfig.maiaElo);
+  const [maiaElo, setMaiaElo] = useState<number>(currentConfig.maiaElo);
   const [playerColor, setPlayerColor] = useState<ColorPreference>(currentConfig.playerColor);
   const [timeControl, setTimeControl] = useState<TimeControlOption>(currentConfig.timeControl);
   const [boardTheme, setBoardTheme] = useState<BoardTheme>(currentConfig.boardTheme);
+
+  useEffect(() => {
+    if (open) {
+      setMode(currentConfig.mode);
+      setMaiaElo(currentConfig.maiaElo);
+      setPlayerColor(currentConfig.playerColor);
+      setTimeControl(currentConfig.timeControl);
+      setBoardTheme(currentConfig.boardTheme);
+    }
+  }, [currentConfig, open]);
 
   if (!open) return null;
 
@@ -58,7 +69,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <h2 id="new-game-title" className="font-display text-xl font-semibold text-gray-100">
-            Yeni Maç
+            Yeni Oyun
           </h2>
           <button
             type="button"
@@ -83,7 +94,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     : 'text-gray-400 hover:text-gray-200'
                 }`}
               >
-                Maia-3 Yapay Zekâ
+                Bilgisayara Karşı
               </button>
               <button
                 type="button"
@@ -103,11 +114,11 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             <>
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-medium text-gray-400">Maia Seviyesi (Elo)</label>
-                  <span className="text-xs text-gray-500">İnsan benzeri hamleler</span>
+                  <label className="text-xs font-medium text-gray-400">Zorluk Seviyesi</label>
+                  <span className="font-mono-tabular text-xs text-amber-300">{maiaElo} Elo</span>
                 </div>
                 <div className="grid grid-cols-4 gap-1.5 p-1 bg-[#12151A] rounded-lg border border-white/5">
-                  {MAIA_ELO_OPTIONS.map((opt) => (
+                  {ELO_PRESETS.map((opt) => (
                     <button
                       key={opt.value}
                       type="button"
@@ -180,46 +191,34 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-gray-400 mb-2">Tahta Görünümü</label>
-            <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#12151A] rounded-lg border border-white/5">
-              {(
-                [
-                  { value: 'walnut', label: 'Ceviz' },
-                  { value: 'green', label: 'Turnuva' },
-                  { value: 'slate', label: 'Kayrak' },
-                ] as { value: BoardTheme; label: string }[]
-              ).map((th) => (
-                <button
-                  key={th.value}
-                  type="button"
-                  onClick={() => setBoardTheme(th.value)}
-                  className={`min-h-[44px] py-2 px-3 text-sm font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                    boardTheme === th.value
-                      ? 'bg-[#262C36] text-white shadow-sm'
-                      : 'text-gray-400 hover:text-gray-200'
-                  }`}
-                >
-                  {th.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-2">
+          <div className="flex items-center justify-between pt-2 gap-3">
             <button
               type="button"
-              onClick={onClose}
-              className="min-h-[44px] px-4 py-2 text-sm font-medium text-gray-300 hover:text-white rounded-lg hover:bg-white/5 transition-colors whitespace-nowrap cursor-pointer"
+              onClick={() => {
+                onClose();
+                onOpenSettings();
+              }}
+              className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-gray-300 hover:text-white rounded-lg hover:bg-white/5 transition-colors whitespace-nowrap cursor-pointer"
             >
-              İptal
+              <SlidersHorizontal className="w-4 h-4" />
+              <span>Ayrıntılı Ayarlar</span>
             </button>
-            <button
-              type="submit"
-              className="min-h-[44px] px-5 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-            >
-              Oyunu Başlat
-            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[44px] px-4 py-2 text-sm font-medium text-gray-300 hover:text-white rounded-lg hover:bg-white/5 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                İptal
+              </button>
+              <button
+                type="submit"
+                className="min-h-[44px] px-5 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Başlat
+              </button>
+            </div>
           </div>
         </form>
       </div>

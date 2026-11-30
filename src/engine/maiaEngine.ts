@@ -1,23 +1,30 @@
 import { Chess, PieceSymbol, Square } from 'chess.js';
-import { Maia3, MoveCandidate } from 'maia3-js/web';
+import { Maia3, MoveCandidate, MoveWdl } from 'maia3-js/web';
 import { BotDifficulty, selectBotMove } from './chessBot';
 
-export type MaiaElo = 1100 | 1500 | 1900 | 2200;
-
 export type MaiaLoadState = 'idle' | 'loading' | 'ready' | 'fallback';
+
+export interface EnrichedCandidate {
+  uci: string;
+  san: string;
+  probability: number;
+  wdl: MoveWdl;
+  winProbability: number;
+}
 
 export interface MaiaMovePrediction {
   from: Square;
   to: Square;
   promotion?: PieceSymbol;
+  wdl: MoveWdl | null;
   winProbability: number | null;
-  candidates: MoveCandidate[];
+  candidates: EnrichedCandidate[];
   engineSource: 'maia3' | 'fallback';
 }
 
-function mapEloToFallbackDifficulty(elo: MaiaElo): BotDifficulty {
-  if (elo <= 1200) return 'easy';
-  if (elo <= 1700) return 'medium';
+function mapEloToFallbackDifficulty(elo: number): BotDifficulty {
+  if (elo <= 1250) return 'easy';
+  if (elo <= 1750) return 'medium';
   return 'hard';
 }
 
@@ -26,6 +33,31 @@ function parseUciMove(uci: string): { from: Square; to: Square; promotion?: Piec
   const to = uci.slice(2, 4) as Square;
   const promo = uci.length > 4 ? (uci[4] as PieceSymbol) : undefined;
   return { from, to, promotion: promo };
+}
+
+function uciToSan(fen: string, uci: string): string {
+  try {
+    const parsed = parseUciMove(uci);
+    const temp = new Chess(fen);
+    const mv = temp.move({
+      from: parsed.from,
+      to: parsed.to,
+      promotion: parsed.promotion,
+    });
+    return mv.san;
+  } catch {
+    return uci;
+  }
+}
+
+function enrichCandidates(fen: string, candidates: MoveCandidate[]): EnrichedCandidate[] {
+  return candidates.map((c) => ({
+    uci: c.uci,
+    san: uciToSan(fen, c.uci),
+    probability: c.probability,
+    wdl: c.wdl,
+    winProbability: c.winProbability,
+  }));
 }
 
 class MaiaEngineManager {
@@ -78,7 +110,7 @@ class MaiaEngineManager {
           numThreads: 1,
           simd: true,
           temperature: 0.15,
-          topK: 3,
+          topK: 5,
           onProgress: (loaded, total) => {
             if (total > 0) {
               const pct = Math.min(99, Math.round((loaded / total) * 100));
@@ -106,9 +138,11 @@ class MaiaEngineManager {
   public async predictMove(params: {
     fen: string;
     priorMoves: string[];
-    elo: MaiaElo;
+    elo: number;
+    temperature?: number;
+    topK?: number;
   }): Promise<MaiaMovePrediction | null> {
-    const { fen, priorMoves, elo } = params;
+    const { fen, priorMoves, elo, temperature = 0.15, topK = 5 } = params;
     const ready = await this.ensureLoaded();
 
     if (ready && this.instance) {
@@ -119,8 +153,8 @@ class MaiaEngineManager {
           priorMoves: recentMoves.length > 0 ? recentMoves : undefined,
           selfElo: elo,
           oppoElo: elo,
-          temperature: elo <= 1500 ? 0.25 : 0.05,
-          topK: 3,
+          temperature,
+          topK,
         });
 
         const parsed = parseUciMove(result.bestMove);
@@ -137,8 +171,9 @@ class MaiaEngineManager {
             from: parsed.from,
             to: parsed.to,
             promotion: parsed.promotion,
+            wdl: result.wdl,
             winProbability: result.winProbability,
-            candidates: result.candidates,
+            candidates: enrichCandidates(fen, result.candidates),
             engineSource: 'maia3',
           };
         }
@@ -153,6 +188,7 @@ class MaiaEngineManager {
       from: fallback.from,
       to: fallback.to,
       promotion: fallback.promotion,
+      wdl: null,
       winProbability: null,
       candidates: [],
       engineSource: 'fallback',

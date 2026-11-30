@@ -15,9 +15,9 @@ export default defineConfig({
       includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
       manifest: {
         id: base,
-        name: 'Satranç · Maia-3',
+        name: 'Satranç',
         short_name: 'Satranç',
-        description: 'Güncel Maia-3 yapay zekâ motoruyla sade ve anlaşılır satranç uygulaması.',
+        description: 'Sade, şık ve yapay zekâ destekli satranç uygulaması.',
         theme_color: '#12151A',
         background_color: '#12151A',
         display: 'standalone',
