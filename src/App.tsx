@@ -14,6 +14,7 @@ import {
   Check,
   Handshake,
   Users,
+  ArrowRight,
 } from 'lucide-react';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { MoveWdl } from 'maia3-js/web';
@@ -60,7 +61,17 @@ interface MoveRecord {
   to: Square;
   fenAfter: string;
   color: Color;
+  piece: PieceSymbol;
 }
+
+const PIECE_NAMES_TR: Record<PieceSymbol, string> = {
+  p: 'Piyon',
+  n: 'At',
+  b: 'Fil',
+  r: 'Kale',
+  q: 'Vezir',
+  k: 'Şah',
+};
 
 interface GameResult {
   winner: Color | 'draw';
@@ -177,6 +188,7 @@ function replayMoveStrings(moveEntries: string[]): MoveRecord[] {
         to: m.to,
         fenAfter: chess.fen(),
         color: m.color,
+        piece: m.piece,
       });
     } catch {
       break;
@@ -252,7 +264,6 @@ export function App() {
   const [friendsOpen, setFriendsOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [infoTopic, setInfoTopic] = useState<InfoTopic>(null);
-  const [copiedPgn, setCopiedPgn] = useState<boolean>(false);
 
   const [whiteTimeMs, setWhiteTimeMs] = useState<number>(0);
   const [blackTimeMs, setBlackTimeMs] = useState<number>(0);
@@ -268,7 +279,6 @@ export function App() {
   const [copiedRoomLink, setCopiedRoomLink] = useState<boolean>(false);
   const [rematchBusy, setRematchBusy] = useState<boolean>(false);
 
-  const historyScrollRef = useRef<HTMLDivElement | null>(null);
   const prevOnlineMovesLenRef = useRef<number>(0);
   const prevOnlineStatusRef = useRef<string | null>(null);
   const prevChatLenRef = useRef<number>(0);
@@ -672,6 +682,7 @@ export function App() {
         to: move.to,
         fenAfter: nextChess.fen(),
         color: move.color,
+        piece: move.piece,
       };
 
       setFen(nextChess.fen());
@@ -847,12 +858,6 @@ export function App() {
     return () => window.clearInterval(interval);
   }, [config.mode, onlineGame]);
 
-  useEffect(() => {
-    if (historyScrollRef.current && reviewIndex === null && activeTab === 'moves') {
-      historyScrollRef.current.scrollTop = historyScrollRef.current.scrollHeight;
-    }
-  }, [activeTab, effectiveHistory.length, reviewIndex]);
-
   const handleUndo = () => {
     if (config.mode === 'online') return;
     if (history.length === 0 || botThinking) return;
@@ -945,32 +950,28 @@ export function App() {
     return pairs.join(' ');
   }, [effectiveHistory]);
 
-  const handleCopyPgn = () => {
-    if (navigator.clipboard && pgnText) {
-      navigator.clipboard.writeText(pgnText).then(() => {
-        setCopiedPgn(true);
-        window.setTimeout(() => setCopiedPgn(false), 1800);
-      });
-    }
-  };
-
   const material = useMemo(() => computeCapturedAndMaterial(displayedFen), [displayedFen]);
 
-  const movePairs = useMemo(() => {
-    const rows: {
-      number: number;
-      white?: MoveRecord & { idx: number };
-      black?: MoveRecord & { idx: number };
-    }[] = [];
-    for (let i = 0; i < effectiveHistory.length; i += 2) {
-      rows.push({
-        number: Math.floor(i / 2) + 1,
-        white: { ...effectiveHistory[i], idx: i },
-        black: effectiveHistory[i + 1] ? { ...effectiveHistory[i + 1], idx: i + 1 } : undefined,
-      });
+  const latestMoves = useMemo(() => {
+    const visibleMoves =
+      reviewIndex === null
+        ? effectiveHistory
+        : reviewIndex === -1
+          ? []
+          : effectiveHistory.slice(0, reviewIndex + 1);
+
+    let lastWhite: MoveRecord | null = null;
+    let lastBlack: MoveRecord | null = null;
+    for (let i = visibleMoves.length - 1; i >= 0; i--) {
+      const m = visibleMoves[i];
+      if (m.color === 'w' && !lastWhite) lastWhite = m;
+      if (m.color === 'b' && !lastBlack) lastBlack = m;
+      if (lastWhite && lastBlack) break;
     }
-    return rows;
-  }, [effectiveHistory]);
+    const mostRecentColor =
+      visibleMoves.length > 0 ? visibleMoves[visibleMoves.length - 1].color : null;
+    return { lastWhite, lastBlack, mostRecentColor };
+  }, [effectiveHistory, reviewIndex]);
 
   const topColor: Color = flipped ? 'w' : 'b';
   const bottomColor: Color = flipped ? 'b' : 'w';
@@ -1637,90 +1638,98 @@ export function App() {
             ) : activeTab === 'moves' ? (
               <>
                 <div className="px-5 py-2.5 border-b border-white/8 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-gray-400">Hamle Geçmişi</span>
+                  <span className="text-xs font-semibold text-gray-400">Son Hamleler</span>
                   {effectiveHistory.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleCopyPgn}
-                      className="flex items-center gap-1.5 text-xs font-medium text-gray-400 hover:text-gray-100 transition-colors cursor-pointer"
-                    >
-                      {copiedPgn ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                      <span>{copiedPgn ? 'Kopyalandı' : 'PGN Kopyala'}</span>
-                    </button>
+                    <span className="text-xs font-mono-tabular text-gray-500">
+                      {Math.ceil(effectiveHistory.length / 2)}. hamle
+                    </span>
                   )}
                 </div>
 
-                <div
-                  ref={historyScrollRef}
-                  className="flex-1 overflow-y-auto px-4 py-3 max-h-[260px] lg:max-h-[380px]"
-                >
-                  {movePairs.length === 0 ? (
-                    <div className="h-full min-h-[140px] flex flex-col items-center justify-center text-center px-4">
-                      <p className="text-sm text-gray-400">Henüz hamle yapılmadı.</p>
-                      <p className="text-xs text-gray-500 mt-1">
-                        Taşlara dokunarak veya sürükleyerek başlayın.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="space-y-1">
-                      {movePairs.map((pair) => (
-                        <div
-                          key={pair.number}
-                          className="grid grid-cols-[40px_1fr_1fr] items-center gap-1 text-sm font-mono-tabular"
-                        >
-                          <span className="text-gray-500 text-xs pl-2">{pair.number}.</span>
-                          {pair.white && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setReviewIndex(
-                                  pair.white!.idx === effectiveHistory.length - 1
-                                    ? null
-                                    : pair.white!.idx,
-                                )
-                              }
-                              className={`min-h-[36px] text-left px-2.5 py-1.5 rounded-md transition-colors cursor-pointer ${
-                                (reviewIndex === null &&
-                                  pair.white.idx === effectiveHistory.length - 1) ||
-                                reviewIndex === pair.white.idx
-                                  ? 'bg-amber-400/20 text-amber-300 font-semibold'
-                                  : 'text-gray-200 hover:bg-white/5'
-                              }`}
-                            >
-                              {pair.white.san}
-                            </button>
-                          )}
-                          {pair.black ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setReviewIndex(
-                                  pair.black!.idx === effectiveHistory.length - 1
-                                    ? null
-                                    : pair.black!.idx,
-                                )
-                              }
-                              className={`min-h-[36px] text-left px-2.5 py-1.5 rounded-md transition-colors cursor-pointer ${
-                                (reviewIndex === null &&
-                                  pair.black.idx === effectiveHistory.length - 1) ||
-                                reviewIndex === pair.black.idx
-                                  ? 'bg-amber-400/20 text-amber-300 font-semibold'
-                                  : 'text-gray-200 hover:bg-white/5'
-                              }`}
-                            >
-                              {pair.black.san}
-                            </button>
-                          ) : (
-                            <span />
-                          )}
+                <div className="flex-1 px-4 py-4 space-y-2.5">
+                  {(config.mode === 'local'
+                    ? [
+                        {
+                          side: 'w' as Color,
+                          label: 'Beyaz',
+                          move: latestMoves.lastWhite,
+                        },
+                        {
+                          side: 'b' as Color,
+                          label: 'Siyah',
+                          move: latestMoves.lastBlack,
+                        },
+                      ]
+                    : [
+                        {
+                          side: humanColor,
+                          label: 'Sen',
+                          move:
+                            humanColor === 'w'
+                              ? latestMoves.lastWhite
+                              : latestMoves.lastBlack,
+                        },
+                        {
+                          side: opponentColor,
+                          label:
+                            config.mode === 'bot'
+                              ? 'Bilgisayar'
+                              : opponentColor === 'w'
+                                ? onlineGame?.whiteName || 'Rakip'
+                                : onlineGame?.blackName || 'Rakip',
+                          move:
+                            opponentColor === 'w'
+                              ? latestMoves.lastWhite
+                              : latestMoves.lastBlack,
+                        },
+                      ]
+                  ).map((row) => {
+                    const isLatest = latestMoves.mostRecentColor === row.side;
+                    return (
+                      <div
+                        key={row.label}
+                        onClick={() => {
+                          if (row.move) {
+                            setHintMove({ from: row.move.from, to: row.move.to });
+                          }
+                        }}
+                        className={`min-h-[58px] px-4 py-3 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
+                          row.move ? 'cursor-pointer hover:border-white/20' : ''
+                        } ${
+                          isLatest && row.move
+                            ? 'bg-amber-400/10 border-amber-400/35'
+                            : 'bg-[#12151A] border-white/8'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-[#262C36] border border-white/10 p-1 shrink-0">
+                            <ChessPiece
+                              type={row.move ? row.move.piece : 'k'}
+                              color={row.side}
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-gray-100 truncate">
+                              {row.label}
+                            </p>
+                            <p className="text-xs text-gray-400">
+                              {row.move ? PIECE_NAMES_TR[row.move.piece] : 'Henüz hamle yok'}
+                            </p>
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
+
+                        {row.move ? (
+                          <div className="flex items-center gap-2 font-mono-tabular text-base font-semibold text-amber-300 shrink-0">
+                            <span>{row.move.from}</span>
+                            <ArrowRight className="w-4 h-4 text-gray-400" />
+                            <span>{row.move.to}</span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-gray-500 shrink-0">—</span>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
 
                 <div className="px-4 py-2.5 border-t border-white/8 bg-[#171B22] flex items-center justify-between gap-2">
