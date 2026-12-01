@@ -9,15 +9,6 @@ interface OnlineChatPanelProps {
   messages: GameMessageDoc[];
 }
 
-const PRESET_MESSAGES = [
-  'Başarılar!',
-  'İyi hamle!',
-  'Düşünüyorum...',
-  'Teşekkürler',
-  'Tebrikler!',
-  'Rövanş?',
-];
-
 export const OnlineChatPanel: React.FC<OnlineChatPanelProps> = ({ game, profile, messages }) => {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -31,7 +22,7 @@ export const OnlineChatPanel: React.FC<OnlineChatPanelProps> = ({ game, profile,
 
   const canChat = Boolean(game.whiteUid && game.blackUid);
 
-  const handleSend = async (text: string, isPreset: boolean) => {
+  const handleSend = async (text: string) => {
     const trimmed = text.trim();
     if (!trimmed || !canChat || sending) return;
     setSending(true);
@@ -40,9 +31,9 @@ export const OnlineChatPanel: React.FC<OnlineChatPanelProps> = ({ game, profile,
         game,
         sender: profile,
         text: trimmed,
-        isPreset,
+        isPreset: false,
       });
-      if (!isPreset) setInput('');
+      setInput('');
     } finally {
       setSending(false);
     }
@@ -53,7 +44,7 @@ export const OnlineChatPanel: React.FC<OnlineChatPanelProps> = ({ game, profile,
       {!canChat ? (
         <div className="flex-1 flex items-center justify-center px-6 text-center">
           <p className="text-xs text-gray-400">
-            Rakip odaya katıldığında hızlı mesajlaşma aktif olacaktır.
+            Rakip odaya katıldığında sohbet aktif olacaktır.
           </p>
         </div>
       ) : (
@@ -63,8 +54,7 @@ export const OnlineChatPanel: React.FC<OnlineChatPanelProps> = ({ game, profile,
               <div className="h-full min-h-[120px] flex flex-col items-center justify-center text-center px-4">
                 <p className="text-sm text-gray-400">Henüz mesaj yok.</p>
                 <p className="text-xs text-gray-500 mt-1">
-                  Aşağıdaki hızlı ifadelerden birine dokunabilir veya kısa bir mesaj
-                  yazabilirsiniz.
+                  Aşağıdan rakibinize kısa bir mesaj yazabilirsiniz.
                 </p>
               </div>
             ) : (
@@ -93,25 +83,11 @@ export const OnlineChatPanel: React.FC<OnlineChatPanelProps> = ({ game, profile,
             )}
           </div>
 
-          <div className="px-4 py-2.5 border-t border-white/8 bg-[#171B22] space-y-2.5">
-            <div className="flex flex-wrap gap-1.5">
-              {PRESET_MESSAGES.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  disabled={sending}
-                  onClick={() => void handleSend(preset, true)}
-                  className="min-h-[34px] px-2.5 py-1 text-xs font-medium text-gray-200 bg-[#262C36] hover:bg-[#313947] rounded-lg transition-colors cursor-pointer"
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-
+          <div className="px-4 py-2.5 border-t border-white/8 bg-[#171B22]">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                void handleSend(input, false);
+                void handleSend(input);
               }}
               className="flex gap-2"
             >

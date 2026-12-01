@@ -269,6 +269,7 @@ export function App() {
   const prevOnlineStatusRef = useRef<string | null>(null);
   const prevChatLenRef = useRef<number>(0);
   const timeoutClaimedForRef = useRef<string | null>(null);
+  const activeTabRef = useRef<PanelTab>(activeTab);
 
   const handleSettingsChange = useCallback((next: AppSettings) => {
     setSettings(next);
@@ -492,7 +493,7 @@ export function App() {
         if (list.length > prevChatLenRef.current) {
           const newCount = list.length - prevChatLenRef.current;
           const newest = list[list.length - 1];
-          if (activeTab !== 'chat' && newest && newest.senderUid !== profile.uid) {
+          if (activeTabRef.current !== 'chat' && newest && newest.senderUid !== profile.uid) {
             setUnreadChatCount((prev) => prev + newCount);
           }
         }
@@ -500,9 +501,10 @@ export function App() {
       },
       (error) => handleFirestoreError(error, OperationType.LIST, path),
     );
-  }, [activeTab, config.mode, onlineGame, profile]);
+  }, [config.mode, onlineGame, profile]);
 
   useEffect(() => {
+    activeTabRef.current = activeTab;
     if (activeTab === 'chat') {
       setUnreadChatCount(0);
     }
@@ -1937,13 +1939,21 @@ export function App() {
                           <button
                             type="button"
                             onClick={() => setActiveTab('chat')}
-                            className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                               activeTab === 'chat'
                                 ? 'bg-[#262C36] text-white shadow-sm'
-                                : 'text-gray-400 hover:text-gray-200'
+                                : unreadChatCount > 0
+                                  ? 'text-amber-300 hover:text-amber-200'
+                                  : 'text-gray-400 hover:text-gray-200'
                             }`}
                           >
-                            {unreadChatCount > 0 ? `Sohbet (${unreadChatCount})` : 'Sohbet'}
+                            <span>{unreadChatCount > 0 ? `Sohbet (${unreadChatCount})` : 'Sohbet'}</span>
+                            {unreadChatCount > 0 && (
+                              <span
+                                aria-hidden="true"
+                                className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.85)] animate-pulse shrink-0"
+                              />
+                            )}
                           </button>
                         )}
                         <button
