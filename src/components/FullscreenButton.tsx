@@ -16,7 +16,6 @@ function checkIsStandalonePWA(): boolean {
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
     window.matchMedia('(display-mode: minimal-ui)').matches ||
-    window.matchMedia('(display-mode: fullscreen)').matches ||
     (window.navigator as unknown as { standalone?: boolean }).standalone === true
   );
 }
@@ -49,7 +48,6 @@ export const FullscreenButton: React.FC = () => {
     const standaloneQueries = [
       window.matchMedia('(display-mode: standalone)'),
       window.matchMedia('(display-mode: minimal-ui)'),
-      window.matchMedia('(display-mode: fullscreen)'),
     ];
     const handleDisplayChange = () => setIsStandalone(checkIsStandalonePWA());
     const handleFullscreenChange = () => setIsFullscreen(getIsFullscreen());
@@ -88,7 +86,7 @@ export const FullscreenButton: React.FC = () => {
     }
   };
 
-  const label = isFullscreen ? 'Tam Ekrandan Çık' : 'Tam Ekran';
+  const label = isFullscreen ? 'Tam ekrandan çık' : 'Tam ekran';
 
   return (
     <button
@@ -97,14 +95,13 @@ export const FullscreenButton: React.FC = () => {
       title={label}
       aria-label={label}
       aria-pressed={isFullscreen}
-      className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 px-2.5 xl:px-3 py-1.5 text-xs font-medium text-gray-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+      className="w-[38px] h-[38px] inline-flex items-center justify-center rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 transition-colors shrink-0 cursor-pointer"
     >
       {isFullscreen ? (
         <Minimize2 className="w-4 h-4 text-amber-400 shrink-0" />
       ) : (
         <Maximize2 className="w-4 h-4 text-amber-400 shrink-0" />
       )}
-      <span className="hidden xl:inline">{label}</span>
     </button>
   );
 };
