@@ -5,6 +5,7 @@ import { acceptGameInvite, declineGameInvite } from '../services/onlineService';
 
 interface InviteToastProps {
   currentOnlineGameId: string | null;
+  hasBottomNav?: boolean;
   onJoinedGame: (gameId: string) => void;
   onOpenFriends: () => void;
 }
@@ -18,6 +19,7 @@ const TIME_LABELS: Record<string, string> = {
 
 export const InviteToast: React.FC<InviteToastProps> = ({
   currentOnlineGameId,
+  hasBottomNav = false,
   onJoinedGame,
   onOpenFriends,
 }) => {
@@ -27,10 +29,15 @@ export const InviteToast: React.FC<InviteToastProps> = ({
   if (!profile) return null;
 
   const activeInvite = incomingInvites.find((inv) => inv.gameId !== currentOnlineGameId);
+  const bottomPosClass = hasBottomNav
+    ? 'bottom-20 short-landscape:bottom-14 md:bottom-5'
+    : 'bottom-4';
 
   if (activeInvite) {
     return (
-      <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-40 p-4 rounded-xl bg-[#1C2129] border border-amber-400/40 shadow-2xl space-y-3">
+      <div
+        className={`fixed ${bottomPosClass} left-3 right-3 sm:left-auto sm:right-6 sm:w-96 z-40 p-4 rounded-xl bg-[#1C2129] border border-amber-400/40 shadow-2xl space-y-3`}
+      >
         <div className="flex items-start gap-3">
           <div className="w-9 h-9 rounded-lg bg-amber-400/15 text-amber-300 flex items-center justify-center shrink-0">
             <Swords className="w-5 h-5" />
@@ -80,7 +87,9 @@ export const InviteToast: React.FC<InviteToastProps> = ({
 
   if (incomingRequests.length > 0) {
     return (
-      <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-88 z-40 p-3.5 rounded-xl bg-[#1C2129] border border-white/15 shadow-2xl flex items-center justify-between gap-3">
+      <div
+        className={`fixed ${bottomPosClass} left-3 right-3 sm:left-auto sm:right-6 sm:w-88 z-40 p-3.5 rounded-xl bg-[#1C2129] border border-white/15 shadow-2xl flex items-center justify-between gap-3`}
+      >
         <div className="flex items-center gap-2.5 min-w-0">
           <UserPlus className="w-4 h-4 text-amber-400 shrink-0" />
           <p className="text-xs text-gray-200 truncate">

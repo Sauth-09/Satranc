@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant short-landscape (@media (orientation: landscape) and (max-height: 540px));
 
 @layer base {
   :root {
@@ -11,6 +12,7 @@
     font-family: var(--font-sans);
     background-color: #12151a;
     color: #f3f4f6;
+    overflow-x: clip;
   }
 }
 

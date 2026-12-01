@@ -84,7 +84,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="max-w-4xl mx-auto space-y-5 sm:space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold text-gray-100">Profilim</h1>
         <p className="text-xs text-gray-400 mt-0.5">
@@ -93,7 +93,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </div>
 
       {/* Account Header Card */}
-      <section className="p-5 rounded-2xl bg-[#1C2129] border border-white/10 space-y-5">
+      <section className="p-4 sm:p-5 rounded-2xl bg-[#1C2129] border border-white/10 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             {user && profile?.photoUrl ? (
@@ -156,7 +156,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <label htmlFor="profile-display-name" className="block text-xs font-medium text-gray-400">
             Görünen Ad
           </label>
-          <div className="flex gap-2">
+          <div className="flex flex-col min-[380px]:flex-row gap-2">
             <input
               id="profile-display-name"
               type="text"
@@ -167,12 +167,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 setNameFeedback(null);
               }}
               placeholder="Adınızı yazın"
-              className="flex-1 min-h-[44px] px-3.5 rounded-lg bg-[#12151A] border border-white/10 text-sm text-gray-100 placeholder:text-gray-500 focus:outline-none focus:border-amber-400/60"
+              className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-lg bg-[#12151A] border border-white/10 text-sm text-gray-100 placeholder:text-gray-500 focus:outline-none focus:border-amber-400/60"
             />
             <button
               type="submit"
               disabled={savingName || nameInput.trim().length < 1}
-              className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Save className="w-4 h-4" />
               <span>{savingName ? 'Kaydediliyor...' : 'Kaydet'}</span>
@@ -191,7 +191,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         {/* Friend Code Card */}
         {user && profile ? (
-          <div className="pt-4 border-t border-white/8 flex items-center justify-between gap-3">
+          <div className="pt-4 border-t border-white/8 flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs text-gray-400">Arkadaş Kodun</p>
               <p className="font-mono-tabular text-xl font-bold tracking-widest text-amber-300 mt-0.5">
@@ -220,8 +220,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </section>
 
       {/* Statistics Card */}
-      <section className="p-5 rounded-2xl bg-[#1C2129] border border-white/10 space-y-4">
-        <div className="flex items-center justify-between">
+      <section className="p-4 sm:p-5 rounded-2xl bg-[#1C2129] border border-white/10 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-gray-100">Maç İstatistikleri</h2>
           <span className="text-xs text-gray-400">Bilgisayar + Online</span>
         </div>
@@ -254,14 +254,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         </div>
 
         <div className="pt-2 border-t border-white/8 space-y-1.5 text-xs font-mono-tabular text-gray-400">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <span>Bilgisayar Maçları (Bu cihaz)</span>
             <span className="text-gray-200">
               {localBotStats.played} maç · {localBotStats.wins}G · {localBotStats.draws}B ·{' '}
               {localBotStats.losses}M
             </span>
           </div>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <span>Online Maçlar</span>
             <span className="text-gray-200">
               {user

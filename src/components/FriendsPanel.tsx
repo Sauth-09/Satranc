@@ -154,7 +154,7 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
             </button>
           </div>
 
-          <div className="pt-2 border-t border-white/8 flex items-center justify-between gap-3">
+          <div className="pt-2 border-t border-white/8 flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs text-gray-400">Arkadaş Kodun</p>
               <p className="font-mono-tabular text-lg font-bold tracking-widest text-amber-300">
@@ -193,12 +193,12 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
               setFeedback(null);
             }}
             placeholder="Örn: K7M9P2"
-            className="flex-1 min-h-[44px] px-3.5 rounded-lg bg-[#12151A] border border-white/10 text-sm font-mono-tabular tracking-wider text-gray-100 placeholder:text-gray-500 focus:outline-none focus:border-amber-400/60"
+            className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-lg bg-[#12151A] border border-white/10 text-sm font-mono-tabular tracking-wider text-gray-100 placeholder:text-gray-500 focus:outline-none focus:border-amber-400/60"
           />
           <button
             type="submit"
             disabled={submitting || codeInput.trim().length < 6}
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
             <span>{submitting ? 'Gönderiliyor...' : 'Ekle'}</span>
@@ -219,7 +219,7 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
             {incomingInvites.map((inv) => (
               <div
                 key={inv.id}
-                className="p-3 rounded-xl bg-[#12151A] border border-amber-400/30 flex items-center justify-between gap-3"
+                className="p-3 rounded-xl bg-[#12151A] border border-amber-400/30 flex flex-col min-[420px]:flex-row min-[420px]:items-center justify-between gap-2.5"
               >
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-gray-100 truncate">{inv.fromName}</p>
@@ -277,7 +277,7 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
             {incomingRequests.map((req) => (
               <div
                 key={req.id}
-                className="p-3 rounded-xl bg-[#12151A] border border-white/8 flex items-center justify-between gap-3"
+                className="p-3 rounded-xl bg-[#12151A] border border-white/8 flex flex-col min-[420px]:flex-row min-[420px]:items-center justify-between gap-2.5"
               >
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-gray-100 truncate">{req.fromName}</p>
@@ -353,7 +353,7 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
               return (
                 <div
                   key={friend.friendUid}
-                  className="p-3 rounded-xl bg-[#12151A] border border-white/8 flex items-center justify-between gap-3"
+                  className="p-3 rounded-xl bg-[#12151A] border border-white/8 flex flex-col min-[420px]:flex-row min-[420px]:items-center justify-between gap-2.5"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     {friend.photoUrl ? (

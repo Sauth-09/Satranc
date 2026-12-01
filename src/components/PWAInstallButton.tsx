@@ -28,8 +28,8 @@ export const PWAInstallButton: React.FC = () => {
         className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/25 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
-        <span className="sm:hidden">Uygulama Yükle</span>
-        <span className="hidden sm:inline">Telefona Uygulama Olarak Yükle</span>
+        <span className="lg:hidden">Uygulama Yükle</span>
+        <span className="hidden lg:inline">Telefona Uygulama Olarak Yükle</span>
       </button>
 
       {showGuide && (

@@ -113,7 +113,7 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
   }, [currentUid, finishedLocalGames, finishedOnlineGames]);
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
+    <div className="max-w-4xl mx-auto space-y-5 sm:space-y-6">
       {/* Header Row */}
       <div>
         <h1 className="font-display text-2xl font-bold text-gray-100">Oyunlarım</h1>
@@ -124,13 +124,13 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
       </div>
 
       {/* Filter Tabs */}
-      <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-[#1C2129] border border-white/8">
+      <div className="grid grid-cols-4 gap-1 sm:gap-1.5 p-1 rounded-xl bg-[#1C2129] border border-white/8">
         {FILTER_OPTIONS.map((opt) => (
           <button
             key={opt.id}
             type="button"
             onClick={() => setFilter(opt.id)}
-            className={`min-h-[40px] px-2 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+            className={`min-h-[40px] px-1.5 sm:px-2 py-1.5 text-[11px] min-[380px]:text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap truncate cursor-pointer ${
               filter === opt.id
                 ? 'bg-[#262C36] text-white shadow-sm'
                 : 'text-gray-400 hover:text-gray-200'
@@ -184,7 +184,7 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
           </button>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {filteredActive.map((item) => {
             const canCancelOnline =
               item.source === 'online' &&
@@ -201,10 +201,10 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
                 <MiniBoard
                   fen={item.fen}
                   flipped={item.flipped}
-                  className="w-20 h-20 sm:w-24 sm:h-24"
+                  className="w-18 h-18 sm:w-22 sm:h-22"
                 />
 
-                <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+                <div className="flex-1 min-w-0 flex flex-col justify-between gap-2.5">
                   <div className="min-w-0 space-y-0.5 sm:space-y-1">
                     <div className="flex items-center gap-1.5 text-xs">
                       <span
@@ -276,7 +276,7 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
       {recentFinished.length > 0 && (
         <section className="space-y-3 pt-2">
           <h2 className="text-xs font-semibold text-gray-400">Son Tamamlanan Maçlar</h2>
-          <div className="space-y-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {recentFinished.map((item) => (
               <div
                 key={item.key}

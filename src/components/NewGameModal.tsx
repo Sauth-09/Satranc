@@ -178,9 +178,9 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="new-game-title"
-        className="w-full max-w-md bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden"
+        className="w-full max-w-md bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[90dvh]"
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 shrink-0">
           <h2 id="new-game-title" className="font-display text-xl font-semibold text-gray-100">
             Yeni Oyun
           </h2>
@@ -194,7 +194,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 flex-1 overflow-y-auto">
           <div>
             <label className="block text-xs font-medium text-gray-400 mb-2">Oyun Modu</label>
             <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#12151A] rounded-lg border border-white/5">
@@ -254,7 +254,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     {getDifficultyLabel(maiaElo)}
                   </span>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5 p-1 bg-[#12151A] rounded-lg border border-white/5">
+                <div className="grid grid-cols-2 min-[360px]:grid-cols-4 gap-1.5 p-1 bg-[#12151A] rounded-lg border border-white/5">
                   {DIFFICULTY_PRESETS.map((opt) => (
                     <button
                       key={opt.value}
@@ -316,7 +316,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
               ) : (
                 <div className="space-y-4">
                   {/* Compact account + code strip */}
-                  <div className="px-3.5 py-2.5 rounded-xl bg-[#12151A] border border-white/8 flex items-center justify-between gap-2">
+                  <div className="px-3.5 py-2.5 rounded-xl bg-[#12151A] border border-white/8 flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-xs text-gray-400 truncate">{profile.displayName}</p>
                       <p className="text-xs text-gray-300">
@@ -534,7 +534,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
           {(mode !== 'online' || (user && profile && onlineTab !== 'join')) && (
             <div>
               <label className="block text-xs font-medium text-gray-400 mb-2">Süre Kontrolü</label>
-              <div className="grid grid-cols-4 gap-1.5 p-1 bg-[#12151A] rounded-lg border border-white/5">
+              <div className="grid grid-cols-2 min-[360px]:grid-cols-4 gap-1.5 p-1 bg-[#12151A] rounded-lg border border-white/5">
                 {(
                   [
                     { value: 'untimed', label: 'Süresiz' },
@@ -560,7 +560,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             </div>
           )}
 
-          <div className="flex items-center justify-between pt-2 gap-3">
+          <div className="flex flex-wrap items-center justify-between pt-2 gap-3">
             <button
               type="button"
               onClick={() => {
@@ -570,7 +570,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
               className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-gray-300 hover:text-white rounded-lg hover:bg-white/5 transition-colors whitespace-nowrap cursor-pointer"
             >
               <SlidersHorizontal className="w-4 h-4" />
-              <span>Ayrıntılı Ayarlar</span>
+              <span>Ayarlar</span>
             </button>
 
             <div className="flex items-center gap-2">

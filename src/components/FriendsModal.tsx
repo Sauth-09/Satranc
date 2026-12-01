@@ -24,9 +24,9 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="friends-modal-title"
-        className="w-full max-w-lg bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-lg bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[90dvh]"
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 shrink-0">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-2.5">
             <Users className="w-5 h-5 text-amber-400" />
             <h2 id="friends-modal-title" className="font-display text-xl font-semibold text-gray-100">
@@ -43,7 +43,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto">
+        <div className="p-4 sm:p-6 overflow-y-auto">
           <FriendsPanel
             onInviteFriend={onInviteFriend}
             onJoinedGame={onJoinedGame}

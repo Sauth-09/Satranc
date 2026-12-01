@@ -37,14 +37,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const myTurnCount = activeGames.filter((g) => g.isMyTurn).length;
 
   return (
-    <div className="max-w-3xl mx-auto space-y-5">
+    <div className="max-w-4xl mx-auto space-y-4 sm:space-y-5 short-landscape:space-y-3">
       {/* Primary Hero Action (Single Yeni Oyun Entry Point, clean & concise) */}
-      <section className="rounded-2xl bg-[#1C2129] border border-white/8 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="rounded-2xl bg-[#1C2129] border border-white/8 p-4 sm:p-6 short-landscape:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
         <div className="space-y-1 min-w-0">
           <p className="text-xs font-medium text-amber-300/90 truncate">
             Hoş geldin, {displayName}
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-gray-100">
+          <h1 className="font-display text-2xl sm:text-3xl short-landscape:text-xl font-bold tracking-tight text-gray-100">
             Yeni Bir Satranç Maçı Başlat
           </h1>
         </div>
@@ -52,7 +52,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <button
           type="button"
           onClick={onNewGame}
-          className="min-h-[48px] px-6 py-3 inline-flex items-center justify-center gap-2 text-sm sm:text-base font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="min-h-[46px] sm:min-h-[48px] px-5 sm:px-6 py-2.5 sm:py-3 inline-flex items-center justify-center gap-2 text-sm sm:text-base font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Plus className="w-5 h-5" />
           <span>Yeni Oyun</span>
@@ -64,7 +64,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <button
           type="button"
           onClick={onOpenGames}
-          className="text-left p-4 rounded-xl bg-[#1C2129] hover:bg-[#232933] border border-white/8 transition-colors flex items-center justify-between gap-3 min-h-[80px] cursor-pointer"
+          className="text-left p-4 short-landscape:p-3.5 rounded-xl bg-[#1C2129] hover:bg-[#232933] border border-white/8 transition-colors flex items-center justify-between gap-3 min-h-[76px] sm:min-h-[84px] short-landscape:min-h-[68px] cursor-pointer"
         >
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-10 h-10 rounded-lg bg-[#12151A] border border-white/8 flex items-center justify-center shrink-0">
@@ -86,7 +86,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <button
           type="button"
           onClick={onOpenFriends}
-          className="text-left p-4 rounded-xl bg-[#1C2129] hover:bg-[#232933] border border-white/8 transition-colors flex items-center justify-between gap-3 min-h-[80px] cursor-pointer"
+          className="text-left p-4 short-landscape:p-3.5 rounded-xl bg-[#1C2129] hover:bg-[#232933] border border-white/8 transition-colors flex items-center justify-between gap-3 min-h-[76px] sm:min-h-[84px] short-landscape:min-h-[68px] cursor-pointer"
         >
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-10 h-10 rounded-lg bg-[#12151A] border border-white/8 flex items-center justify-center shrink-0">
@@ -109,7 +109,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <button
           type="button"
           onClick={onOpenProfile}
-          className="text-left p-4 rounded-xl bg-[#1C2129] hover:bg-[#232933] border border-white/8 transition-colors flex items-center justify-between gap-3 min-h-[80px] cursor-pointer"
+          className="text-left p-4 short-landscape:p-3.5 rounded-xl bg-[#1C2129] hover:bg-[#232933] border border-white/8 transition-colors flex items-center justify-between gap-3 min-h-[76px] sm:min-h-[84px] short-landscape:min-h-[68px] cursor-pointer"
         >
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-10 h-10 rounded-lg bg-[#12151A] border border-white/8 flex items-center justify-center shrink-0">
@@ -128,7 +128,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="text-left p-4 rounded-xl bg-[#1C2129] hover:bg-[#232933] border border-white/8 transition-colors flex items-center justify-between gap-3 min-h-[80px] cursor-pointer"
+          className="text-left p-4 short-landscape:p-3.5 rounded-xl bg-[#1C2129] hover:bg-[#232933] border border-white/8 transition-colors flex items-center justify-between gap-3 min-h-[76px] sm:min-h-[84px] short-landscape:min-h-[68px] cursor-pointer"
         >
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-10 h-10 rounded-lg bg-[#12151A] border border-white/8 flex items-center justify-center shrink-0">

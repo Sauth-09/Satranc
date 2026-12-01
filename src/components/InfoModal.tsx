@@ -16,9 +16,9 @@ export const InfoModal: React.FC<InfoModalProps> = ({ topic, onClose }) => {
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-lg bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden"
+        className="w-full max-w-lg bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[88dvh]"
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 shrink-0">
           <h2 className="font-display text-xl font-semibold text-gray-100">
             {topic === 'rules' && 'Nasıl Oynanır?'}
             {topic === 'notation' && 'Cebirsel Notasyon'}
@@ -34,7 +34,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({ topic, onClose }) => {
           </button>
         </div>
 
-        <div className="p-6 text-sm text-gray-300 leading-relaxed space-y-3 max-h-[70vh] overflow-y-auto">
+        <div className="p-4 sm:p-6 text-sm text-gray-300 leading-relaxed space-y-3 flex-1 overflow-y-auto">
           {topic === 'rules' && (
             <>
               <p>
@@ -88,7 +88,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({ topic, onClose }) => {
           )}
         </div>
 
-        <div className="px-6 py-4 border-t border-white/10 flex justify-end">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-white/10 flex justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}

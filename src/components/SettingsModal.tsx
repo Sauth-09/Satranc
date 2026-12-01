@@ -66,11 +66,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-modal-title"
-        className="w-full max-w-lg bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+        className="w-full max-w-lg bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[90dvh]"
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 shrink-0">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 shrink-0">
           <h2 id="settings-modal-title" className="font-display text-xl font-semibold text-gray-100">
-            Ayrıntılı Ayarlar
+            Ayarlar
           </h2>
           <button
             type="button"
@@ -82,7 +82,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        <div className="p-6 space-y-6 overflow-y-auto">
+        <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 overflow-y-auto">
           {/* Bilgisayar Ayarları */}
           <section className="space-y-4">
             <h3 className="text-xs font-semibold text-amber-400">Bilgisayar Ayarları</h3>
@@ -177,7 +177,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <div>
               <label className="block text-sm font-medium text-gray-100 mb-2">Tahta Teması</label>
-              <div className="grid grid-cols-4 gap-1.5 p-1 bg-[#12151A] rounded-lg border border-white/6">
+              <div className="grid grid-cols-2 min-[380px]:grid-cols-4 gap-1.5 p-1 bg-[#12151A] rounded-lg border border-white/6">
                 {(
                   [
                     { value: 'walnut', label: 'Ceviz' },
@@ -274,7 +274,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Bilgi ve Kurallar */}
           <section className="space-y-3">
             <h3 className="text-xs font-semibold text-amber-400">Bilgi ve Kurallar</h3>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => onOpenInfo('rules')}
@@ -303,7 +303,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </section>
         </div>
 
-        <div className="px-6 py-4 border-t border-white/10 bg-[#171B22] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-white/10 bg-[#171B22] flex flex-wrap items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={() => onChange(DEFAULT_SETTINGS)}

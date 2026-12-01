@@ -1424,21 +1424,231 @@ export function App() {
     );
   };
 
+  const renderMatchStatusBanners = (spacingClass = 'mt-3') => (
+    <>
+      {/* Waiting for opponent overlay card */}
+      {config.mode === 'online' && onlineGame?.status === 'waiting' && (
+        <div
+          className={`${spacingClass} p-3.5 sm:p-4 rounded-xl bg-[#1C2129] border border-amber-400/35 space-y-3`}
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-gray-100">
+                {onlineGame.invitedUid
+                  ? 'Arkadaşınızın katılması bekleniyor...'
+                  : 'Rakip katılması bekleniyor...'}
+              </p>
+              <p className="text-xs text-gray-400 mt-0.5">
+                Oda Kodu:{' '}
+                <span className="font-mono-tabular font-semibold text-amber-300">
+                  {onlineGame.id}
+                </span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void cancelWaitingRoom(onlineGame.id)}
+              className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-gray-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition-colors cursor-pointer shrink-0"
+            >
+              İptal Et
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={handleCopyRoomLink}
+            className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors cursor-pointer"
+          >
+            {copiedRoomLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+            <span>
+              {copiedRoomLink ? 'Oda Bağlantısı Kopyalandı' : 'Oda Bağlantısını Kopyala'}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Draw Offer Card */}
+      {config.mode === 'online' &&
+        onlineGame?.status === 'playing' &&
+        onlineGame.drawOfferBy === opponentColor && (
+          <div
+            className={`${spacingClass} p-3.5 sm:p-4 rounded-xl bg-[#1C2129] border border-amber-400/35 flex flex-wrap items-center justify-between gap-3`}
+          >
+            <p className="text-sm font-medium text-gray-100">Rakip beraberlik teklif etti.</p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void respondDrawOnline(onlineGame.id, true)}
+                className="min-h-[40px] px-3.5 py-1.5 text-xs font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg cursor-pointer"
+              >
+                Kabul Et
+              </button>
+              <button
+                type="button"
+                onClick={() => void respondDrawOnline(onlineGame.id, false)}
+                className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-gray-300 hover:text-white bg-white/5 rounded-lg cursor-pointer"
+              >
+                Reddet
+              </button>
+            </div>
+          </div>
+        )}
+
+      {config.mode === 'online' &&
+        onlineGame?.status === 'playing' &&
+        onlineGame.drawOfferBy === humanColor && (
+          <div
+            className={`${spacingClass} px-4 py-2.5 rounded-xl bg-[#1C2129] border border-white/10 text-xs text-gray-300`}
+          >
+            Beraberlik teklifiniz gönderildi; rakibin yanıtı bekleniyor.
+          </div>
+        )}
+
+      {/* Game Over Card */}
+      {effectiveStatus === 'GAME_OVER' && effectiveResult && reviewIndex === null && (
+        <div
+          className={`${spacingClass} flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#1C2129] border border-amber-400/35`}
+        >
+          <div className="min-w-0">
+            <p className="font-display text-lg font-semibold text-gray-100">
+              {effectiveResult.title}
+            </p>
+            <p className="text-xs text-gray-400">{effectiveResult.reason}</p>
+          </div>
+
+          {config.mode === 'online' && onlineGame ? (
+            <div className="flex items-center gap-2 flex-wrap">
+              {onlineGame.whiteUid && onlineGame.blackUid && (
+                <button
+                  type="button"
+                  disabled={rematchBusy || onlineGame.rematchRequestedBy === humanColor}
+                  onClick={() => void handleRematch()}
+                  className="min-h-[42px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  {onlineGame.rematchRequestedBy === humanColor
+                    ? 'Rövanş Bekleniyor...'
+                    : onlineGame.rematchRequestedBy === opponentColor
+                      ? 'Rövanşı Kabul Et'
+                      : 'Rövanş İste'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => navigateToScreen('home')}
+                className="min-h-[42px] px-3.5 py-2 text-xs font-medium text-gray-200 bg-white/8 hover:bg-white/12 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Ana Sayfa
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => startNewGame(config)}
+              className="min-h-[42px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Tekrar Oyna
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+
+  const renderQuickActionsGrid = (visibilityClass: string) => (
+    <div
+      className={`${visibilityClass} grid-cols-5 gap-1 p-1.5 rounded-xl bg-[#1C2129] border border-white/8`}
+    >
+      {config.mode === 'online' ? (
+        <button
+          type="button"
+          onClick={handleOfferDraw}
+          disabled={onlineGame?.status !== 'playing' || onlineGame?.drawOfferBy === humanColor}
+          className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-0.5 rounded-lg text-[10px] min-[375px]:text-[11px] font-medium text-gray-300 active:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
+        >
+          <Handshake className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full">Beraberlik</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={handleUndo}
+          disabled={history.length === 0 || botThinking}
+          className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-0.5 rounded-lg text-[10px] min-[375px]:text-[11px] font-medium text-gray-300 active:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
+        >
+          <RotateCcw className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full">Geri Al</span>
+        </button>
+      )}
+
+      {config.mode === 'online' ? (
+        <button
+          type="button"
+          onClick={() => setFriendsOpen(true)}
+          className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-0.5 rounded-lg text-[10px] min-[375px]:text-[11px] font-medium text-gray-300 active:bg-white/10"
+        >
+          <Users className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full">
+            {pendingNotificationsCount > 0
+              ? `Arkadaş (${pendingNotificationsCount})`
+              : 'Arkadaşlar'}
+          </span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={handleHint}
+          disabled={status !== 'PLAYING' || reviewIndex !== null || botThinking}
+          className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-0.5 rounded-lg text-[10px] min-[375px]:text-[11px] font-medium text-gray-300 active:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
+        >
+          <Lightbulb className="w-4 h-4 shrink-0" />
+          <span className="truncate max-w-full">İpucu</span>
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setFlipped((f) => !f)}
+        className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-0.5 rounded-lg text-[10px] min-[375px]:text-[11px] font-medium text-gray-300 active:bg-white/10"
+      >
+        <ArrowUpDown className="w-4 h-4 shrink-0" />
+        <span className="truncate max-w-full">Çevir</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={handleResign}
+        disabled={config.mode === 'online' ? onlineGame?.status !== 'playing' : status !== 'PLAYING'}
+        className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-0.5 rounded-lg text-[10px] min-[375px]:text-[11px] font-medium text-gray-300 active:bg-red-500/15 disabled:opacity-35 disabled:pointer-events-none"
+      >
+        <Flag className="w-4 h-4 shrink-0" />
+        <span className="truncate max-w-full">Pes Et</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setSettingsOpen(true)}
+        className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-0.5 rounded-lg text-[10px] min-[375px]:text-[11px] font-medium text-gray-300 active:bg-white/10"
+      >
+        <SlidersHorizontal className="w-4 h-4 shrink-0" />
+        <span className="truncate max-w-full">Ayarlar</span>
+      </button>
+    </div>
+  );
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#12151A] text-gray-100">
+    <div className="min-h-dvh flex flex-col bg-[#12151A] text-gray-100">
       {/* 3-Zone Top Bar */}
-      <header className="border-b border-white/8 bg-[#12151A]">
-        <div className="max-w-[1200px] mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-8">
+      <header className="border-b border-white/8 bg-[#12151A] shrink-0">
+        <div className="max-w-[1200px] mx-auto px-3 sm:px-6 h-14 sm:h-16 short-landscape:h-11 flex items-center justify-between gap-3 md:gap-4 lg:gap-8">
           <button
             type="button"
             onClick={() => navigateToScreen('home')}
-            className="inline-flex items-center gap-1.5 font-display text-xl sm:text-2xl font-bold tracking-tight text-gray-100 hover:text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 font-display text-xl sm:text-2xl short-landscape:text-lg font-bold tracking-tight text-gray-100 hover:text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {screen === 'play' && <ArrowLeft className="w-4 h-4 md:hidden text-gray-400" />}
             <span>Satranç</span>
           </button>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-gray-400">
+          <nav className="hidden md:flex items-center gap-3.5 lg:gap-6 text-sm font-medium text-gray-400">
             <button
               type="button"
               onClick={() => navigateToScreen('home')}
@@ -1494,8 +1704,10 @@ export function App() {
 
       {/* Main Content Shell */}
       <main
-        className={`flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-4 sm:py-7 ${
-          screen !== 'home' ? 'pb-24 md:pb-8' : ''
+        className={`flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-5 lg:pt-4 short-landscape:pt-2 ${
+          screen !== 'home'
+            ? 'pb-20 short-landscape:pb-16 md:pb-6 md:short-landscape:pb-3'
+            : 'pb-4 sm:pb-6 short-landscape:pb-3'
         }`}
       >
         {/* Pending Room Link Banner when not yet signed in */}
@@ -1584,7 +1796,7 @@ export function App() {
         )}
 
         {screen === 'friends' && (
-          <div className="max-w-2xl mx-auto space-y-5">
+          <div className="max-w-4xl mx-auto space-y-5">
             <div>
               <h1 className="font-display text-2xl font-bold text-gray-100">Arkadaşlar</h1>
               <p className="text-xs text-gray-400 mt-0.5">
@@ -1592,7 +1804,7 @@ export function App() {
                 maça davet gönder.
               </p>
             </div>
-            <div className="p-5 rounded-2xl bg-[#1C2129] border border-white/10">
+            <div className="p-4 sm:p-5 rounded-2xl bg-[#1C2129] border border-white/10">
               <FriendsPanel
                 onInviteFriend={(friend) => {
                   setInviteFriendTarget(friend);
@@ -1626,300 +1838,112 @@ export function App() {
 
         {screen === 'play' && (
           <>
-            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,600px)_1fr] gap-5 lg:gap-8 items-start justify-center">
-          {/* Board Column */}
-          <div className="flex flex-col gap-2.5 w-full max-w-[600px] mx-auto lg:mx-0">
-            {renderCapturedTopBar()}
+            <div className="grid grid-cols-1 min-[560px]:short-landscape:grid-cols-[auto_minmax(250px,1fr)] lg:grid-cols-[auto_minmax(340px,1fr)] gap-3 sm:gap-5 lg:gap-8 items-start">
+              {/* Board Column */}
+              <div className="flex flex-col gap-2 sm:gap-2.5 w-full max-w-[min(100%,600px,calc(100dvh-235px))] md:max-w-[min(100%,600px,calc(100dvh-250px))] lg:max-w-[min(100%,600px,calc(100dvh-295px))] min-[560px]:short-landscape:w-[min(45vw,calc(100dvh-116px))] min-[560px]:short-landscape:max-w-none md:short-landscape:w-[min(47vw,calc(100dvh-68px))] mx-auto min-[560px]:short-landscape:mx-0 lg:mx-0">
+                <div className="short-landscape:hidden">{renderCapturedTopBar()}</div>
 
-            <div className="relative">
-              <ChessBoard
-                fen={displayedFen}
-                flipped={flipped}
-                interactive={isBoardInteractive}
-                playerColorLimit={playerColorLimit}
-                lastMove={displayedLastMove}
-                hintMove={reviewIndex === null ? hintMove : null}
-                theme={settings.boardTheme}
-                showCoordinates={settings.showCoordinates}
-                showLegalMoves={settings.showLegalMoves}
-                showLastMove={settings.showLastMove}
-                autoQueen={settings.autoQueen}
-                onMove={commitMove}
-              />
+                <div className="relative">
+                  <ChessBoard
+                    fen={displayedFen}
+                    flipped={flipped}
+                    interactive={isBoardInteractive}
+                    playerColorLimit={playerColorLimit}
+                    lastMove={displayedLastMove}
+                    hintMove={reviewIndex === null ? hintMove : null}
+                    theme={settings.boardTheme}
+                    showCoordinates={settings.showCoordinates}
+                    showLegalMoves={settings.showLegalMoves}
+                    showLastMove={settings.showLastMove}
+                    autoQueen={settings.autoQueen}
+                    onMove={commitMove}
+                  />
 
-              {/* Waiting for opponent overlay card below board */}
-              {config.mode === 'online' && onlineGame?.status === 'waiting' && (
-                <div className="mt-3 p-4 rounded-xl bg-[#1C2129] border border-amber-400/35 space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-semibold text-gray-100">
-                        {onlineGame.invitedUid
-                          ? 'Arkadaşınızın katılması bekleniyor...'
-                          : 'Rakip katılması bekleniyor...'}
-                      </p>
-                      <p className="text-xs text-gray-400 mt-0.5">
-                        Oda Kodu:{' '}
-                        <span className="font-mono-tabular font-semibold text-amber-300">
-                          {onlineGame.id}
-                        </span>
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => void cancelWaitingRoom(onlineGame.id)}
-                      className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-gray-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition-colors cursor-pointer shrink-0"
-                    >
-                      İptal Et
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyRoomLink}
-                    className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors cursor-pointer"
-                  >
-                    {copiedRoomLink ? (
-                      <Check className="w-4 h-4" />
-                    ) : (
-                      <Copy className="w-4 h-4" />
-                    )}
-                    <span>
-                      {copiedRoomLink ? 'Oda Bağlantısı Kopyalandı' : 'Oda Bağlantısını Kopyala'}
-                    </span>
-                  </button>
+                  <div className="short-landscape:hidden">{renderMatchStatusBanners('mt-3')}</div>
                 </div>
-              )}
 
-              {/* Draw Offer Card */}
-              {config.mode === 'online' &&
-                onlineGame?.status === 'playing' &&
-                onlineGame.drawOfferBy === opponentColor && (
-                  <div className="mt-3 p-4 rounded-xl bg-[#1C2129] border border-amber-400/35 flex items-center justify-between gap-3">
-                    <p className="text-sm font-medium text-gray-100">
-                      Rakip beraberlik teklif etti.
-                    </p>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => void respondDrawOnline(onlineGame.id, true)}
-                        className="min-h-[40px] px-3.5 py-1.5 text-xs font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg cursor-pointer"
-                      >
-                        Kabul Et
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void respondDrawOnline(onlineGame.id, false)}
-                        className="min-h-[40px] px-3 py-1.5 text-xs font-medium text-gray-300 hover:text-white bg-white/5 rounded-lg cursor-pointer"
-                      >
-                        Reddet
-                      </button>
-                    </div>
-                  </div>
-                )}
+                <div className="short-landscape:hidden">{renderPlayerBar(bottomColor)}</div>
 
-              {config.mode === 'online' &&
-                onlineGame?.status === 'playing' &&
-                onlineGame.drawOfferBy === humanColor && (
-                  <div className="mt-3 px-4 py-2.5 rounded-xl bg-[#1C2129] border border-white/10 text-xs text-gray-300">
-                    Beraberlik teklifiniz gönderildi; rakibin yanıtı bekleniyor.
-                  </div>
-                )}
-
-              {/* Game Over Card */}
-              {effectiveStatus === 'GAME_OVER' && effectiveResult && reviewIndex === null && (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#1C2129] border border-amber-400/35">
-                  <div>
-                    <p className="font-display text-lg font-semibold text-gray-100">
-                      {effectiveResult.title}
-                    </p>
-                    <p className="text-xs text-gray-400">{effectiveResult.reason}</p>
-                  </div>
-
-                  {config.mode === 'online' && onlineGame ? (
-                    <div className="flex items-center gap-2">
-                      {onlineGame.whiteUid && onlineGame.blackUid && (
-                        <button
-                          type="button"
-                          disabled={
-                            rematchBusy || onlineGame.rematchRequestedBy === humanColor
-                          }
-                          onClick={() => void handleRematch()}
-                          className="min-h-[44px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-                        >
-                          {onlineGame.rematchRequestedBy === humanColor
-                            ? 'Rövanş Bekleniyor...'
-                            : onlineGame.rematchRequestedBy === opponentColor
-                              ? 'Rövanşı Kabul Et'
-                              : 'Rövanş İste'}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => navigateToScreen('home')}
-                        className="min-h-[44px] px-3.5 py-2 text-xs font-medium text-gray-200 bg-white/8 hover:bg-white/12 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        Ana Sayfa
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => startNewGame(config)}
-                      className="min-h-[44px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      Tekrar Oyna
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {renderPlayerBar(bottomColor)}
-
-            {/* Mobile Quick Action Bar */}
-            <div className="grid grid-cols-5 gap-1 p-1.5 rounded-xl bg-[#1C2129] border border-white/8 lg:hidden">
-              {config.mode === 'online' ? (
-                <button
-                  type="button"
-                  onClick={handleOfferDraw}
-                  disabled={
-                    onlineGame?.status !== 'playing' || onlineGame?.drawOfferBy === humanColor
-                  }
-                  className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
-                >
-                  <Handshake className="w-4 h-4" />
-                  <span>Beraberlik</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleUndo}
-                  disabled={history.length === 0 || botThinking}
-                  className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Geri Al</span>
-                </button>
-              )}
-
-              {config.mode === 'online' ? (
-                <button
-                  type="button"
-                  onClick={() => setFriendsOpen(true)}
-                  className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-white/10"
-                >
-                  <Users className="w-4 h-4" />
-                  <span>
-                    {pendingNotificationsCount > 0
-                      ? `Arkadaş (${pendingNotificationsCount})`
-                      : 'Arkadaşlar'}
-                  </span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleHint}
-                  disabled={status !== 'PLAYING' || reviewIndex !== null || botThinking}
-                  className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-white/10 disabled:opacity-35 disabled:pointer-events-none"
-                >
-                  <Lightbulb className="w-4 h-4" />
-                  <span>İpucu</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setFlipped((f) => !f)}
-                className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-white/10"
-              >
-                <ArrowUpDown className="w-4 h-4" />
-                <span>Çevir</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleResign}
-                disabled={
-                  config.mode === 'online'
-                    ? onlineGame?.status !== 'playing'
-                    : status !== 'PLAYING'
-                }
-                className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-red-500/15 disabled:opacity-35 disabled:pointer-events-none"
-              >
-                <Flag className="w-4 h-4" />
-                <span>Pes Et</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="min-h-[46px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-gray-300 active:bg-white/10"
-              >
-                <SlidersHorizontal className="w-4 h-4" />
-                <span>Ayarlar</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Side / Bottom Panel */}
-          <aside className="flex flex-col bg-[#1C2129] border border-white/8 rounded-xl overflow-hidden lg:min-h-[600px]">
-            <div className="px-5 py-3.5 border-b border-white/8 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h1 className="text-base font-semibold text-gray-100 truncate">{statusText}</h1>
-                {settings.showWinChanceInHeader && winChance !== null && config.mode === 'bot' && (
-                  <p className="text-xs font-mono-tabular text-gray-400 mt-0.5">
-                    Tahmini şans: %{winChance}
-                  </p>
-                )}
+                {/* Mobile Quick Action Bar (Portrait / Tall Tablet) */}
+                {renderQuickActionsGrid('grid lg:hidden short-landscape:hidden')}
               </div>
 
-              {reviewIndex !== null ? (
-                <button
-                  type="button"
-                  onClick={() => setReviewIndex(null)}
-                  className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Canlıya Dön
-                </button>
-              ) : (
-                <div className="flex items-center gap-1 p-1 bg-[#12151A] rounded-lg border border-white/6 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('moves')}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                      activeTab === 'moves'
-                        ? 'bg-[#262C36] text-white shadow-sm'
-                        : 'text-gray-400 hover:text-gray-200'
-                    }`}
-                  >
-                    Hamleler
-                  </button>
-                  {config.mode === 'online' && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('chat')}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                        activeTab === 'chat'
-                          ? 'bg-[#262C36] text-white shadow-sm'
-                          : 'text-gray-400 hover:text-gray-200'
-                      }`}
-                    >
-                      {unreadChatCount > 0 ? `Sohbet (${unreadChatCount})` : 'Sohbet'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('details')}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                      activeTab === 'details'
-                        ? 'bg-[#262C36] text-white shadow-sm'
-                        : 'text-gray-400 hover:text-gray-200'
-                    }`}
-                  >
-                    Ayrıntılı Bilgi
-                  </button>
+              {/* Side / Bottom Column */}
+              <div className="flex flex-col gap-2.5 min-w-0 min-[560px]:short-landscape:max-h-[calc(100dvh-116px)] md:short-landscape:max-h-[calc(100dvh-68px)] min-[560px]:short-landscape:overflow-y-auto min-[560px]:short-landscape:pr-0.5">
+                {/* Compact landscape player & captured bars */}
+                <div className="hidden short-landscape:flex flex-col gap-2">
+                  {renderCapturedTopBar()}
+                  {renderPlayerBar(bottomColor)}
+                  {renderMatchStatusBanners('mt-0')}
                 </div>
-              )}
-            </div>
+
+                {/* Compact landscape quick actions (hidden on lg desktop which uses aside toolbar) */}
+                {renderQuickActionsGrid('hidden short-landscape:grid lg:hidden')}
+
+                {/* Side / Bottom Panel */}
+                <aside className="flex flex-col bg-[#1C2129] border border-white/8 rounded-xl overflow-hidden lg:min-h-[min(540px,calc(100dvh-275px))] short-landscape:min-h-0">
+                  <div className="px-3.5 sm:px-5 py-3 border-b border-white/8 flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h1 className="text-sm sm:text-base font-semibold text-gray-100 truncate">
+                        {statusText}
+                      </h1>
+                      {settings.showWinChanceInHeader &&
+                        winChance !== null &&
+                        config.mode === 'bot' && (
+                          <p className="text-xs font-mono-tabular text-gray-400 mt-0.5">
+                            Tahmini şans: %{winChance}
+                          </p>
+                        )}
+                    </div>
+
+                    {reviewIndex !== null ? (
+                      <button
+                        type="button"
+                        onClick={() => setReviewIndex(null)}
+                        className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        Canlıya Dön
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-1 p-1 bg-[#12151A] rounded-lg border border-white/6 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('moves')}
+                          className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                            activeTab === 'moves'
+                              ? 'bg-[#262C36] text-white shadow-sm'
+                              : 'text-gray-400 hover:text-gray-200'
+                          }`}
+                        >
+                          Hamleler
+                        </button>
+                        {config.mode === 'online' && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('chat')}
+                            className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                              activeTab === 'chat'
+                                ? 'bg-[#262C36] text-white shadow-sm'
+                                : 'text-gray-400 hover:text-gray-200'
+                            }`}
+                          >
+                            {unreadChatCount > 0 ? `Sohbet (${unreadChatCount})` : 'Sohbet'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('details')}
+                          className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                            activeTab === 'details'
+                              ? 'bg-[#262C36] text-white shadow-sm'
+                              : 'text-gray-400 hover:text-gray-200'
+                          }`}
+                        >
+                          Ayrıntılı Bilgi
+                        </button>
+                      </div>
+                    )}
+                  </div>
 
             {config.mode === 'bot' && maiaState === 'loading' && (
               <div className="px-5 py-2 border-b border-white/8 bg-[#171B22]">
@@ -2016,7 +2040,7 @@ export function App() {
                 type="button"
                 onClick={() => setSettingsOpen(true)}
                 className="min-h-[42px] flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
-                title="Ayrıntılı ayarlar"
+                title="Ayarlar"
               >
                 <SlidersHorizontal className="w-4 h-4" />
                 <span>Ayarlar</span>
@@ -2201,32 +2225,57 @@ export function App() {
                 onHighlightMove={(from, to) => setHintMove({ from, to })}
               />
             )}
-          </aside>
-        </div>
+                  </aside>
 
-        {/* Compact Bottom Share Action in Play view */}
-        <div className="mt-3 flex items-center justify-center gap-3 text-xs pb-1">
-          <button
-            type="button"
-            onClick={() => setFriendsOpen(true)}
-            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-200 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Users className="w-3.5 h-3.5 text-gray-300 shrink-0" />
-            <span>
-              {pendingNotificationsCount > 0
-                ? `Arkadaşlar (${pendingNotificationsCount})`
-                : 'Arkadaşlar'}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShareOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-amber-300 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Share2 className="w-3.5 h-3.5 shrink-0" />
-            <span>Paylaş</span>
-          </button>
-        </div>
+                {/* Short-landscape Share Action inside scrollable side column */}
+                <div className="hidden short-landscape:flex items-center justify-center gap-3 text-xs pt-0.5 pb-1">
+                  <button
+                    type="button"
+                    onClick={() => setFriendsOpen(true)}
+                    className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-200 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Users className="w-3.5 h-3.5 text-gray-300 shrink-0" />
+                    <span>
+                      {pendingNotificationsCount > 0
+                        ? `Arkadaşlar (${pendingNotificationsCount})`
+                        : 'Arkadaşlar'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShareOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-amber-300 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Paylaş</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Compact Bottom Share Action in Play view (non-short-landscape) */}
+            <div className="mt-3 short-landscape:hidden flex items-center justify-center gap-3 text-xs pb-1">
+              <button
+                type="button"
+                onClick={() => setFriendsOpen(true)}
+                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-200 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Users className="w-3.5 h-3.5 text-gray-300 shrink-0" />
+                <span>
+                  {pendingNotificationsCount > 0
+                    ? `Arkadaşlar (${pendingNotificationsCount})`
+                    : 'Arkadaşlar'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShareOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-amber-300 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Paylaş</span>
+              </button>
+            </div>
           </>
         )}
       </main>
@@ -2235,7 +2284,7 @@ export function App() {
       {screen !== 'home' && (
         <nav
           aria-label="Ana gezinme"
-          className="md:hidden fixed bottom-0 inset-x-0 z-40 h-16 bg-[#171B22]/95 backdrop-blur-md border-t border-white/10 grid grid-cols-4"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 h-16 short-landscape:h-12 pb-[env(safe-area-inset-bottom)] bg-[#171B22]/95 backdrop-blur-md border-t border-white/10 grid grid-cols-4"
         >
           <button
             type="button"
@@ -2307,7 +2356,7 @@ export function App() {
             aria-modal="true"
             aria-labelledby="share-modal-title"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xs bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl p-5 space-y-3"
+            className="w-full max-w-xs bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl p-5 space-y-3 max-h-[92dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between">
               <h2 id="share-modal-title" className="font-display text-lg font-semibold text-gray-100">
@@ -2392,6 +2441,7 @@ export function App() {
       <InfoModal topic={infoTopic} onClose={() => setInfoTopic(null)} />
       <InviteToast
         currentOnlineGameId={onlineGameId}
+        hasBottomNav={screen !== 'home'}
         onJoinedGame={(gameId) => {
           if (profile) {
             void joinOnlineRoom(gameId, profile)
