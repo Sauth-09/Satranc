@@ -639,6 +639,7 @@ export function App() {
     (nextScreen: AppScreen) => {
       if (screen === 'play' && nextScreen !== 'play') {
         flushActiveLocalClocks();
+        setRoomCodeInUrl(null);
       }
       setReviewIndex(null);
       setScreen(nextScreen);

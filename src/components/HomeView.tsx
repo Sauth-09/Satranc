@@ -90,6 +90,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       const targetUrl = new URL(window.location.href);
       targetUrl.searchParams.delete('_r');
+      targetUrl.searchParams.delete('oda');
+      targetUrl.searchParams.delete('autostart');
       await fetch(targetUrl.toString(), { cache: 'reload' }).catch(() => {});
       targetUrl.searchParams.set('_r', String(Date.now()));
       window.location.replace(targetUrl.toString());
