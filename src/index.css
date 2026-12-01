@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @custom-variant short-landscape (@media (orientation: landscape) and (max-height: 540px));
+@custom-variant desktop (@media (min-width: 1024px) and (min-height: 541px));
 
 @layer base {
   :root {

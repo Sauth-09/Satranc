@@ -89,7 +89,7 @@ export const DetailedInfoPanel: React.FC<DetailedInfoPanelProps> = ({
   const lossPct = activeWdl ? Math.max(0, 100 - (winPct ?? 0) - (drawPct ?? 0)) : null;
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4 space-y-5 max-h-[380px] sm:max-h-[440px] short-landscape:max-h-none lg:max-h-[500px]">
+    <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4 space-y-5 max-h-[380px] sm:max-h-[440px] short-landscape:max-h-none desktop:max-h-[min(460px,calc(100dvh-390px))]">
       {/* Konum Analizi & WDL */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">

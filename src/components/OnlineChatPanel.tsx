@@ -40,7 +40,7 @@ export const OnlineChatPanel: React.FC<OnlineChatPanelProps> = ({ game, profile,
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-[180px] short-landscape:min-h-[100px] max-h-[380px] sm:max-h-[440px] short-landscape:max-h-none lg:max-h-[500px]">
+    <div className="flex-1 flex flex-col min-h-[180px] short-landscape:min-h-[100px] max-h-[380px] sm:max-h-[440px] short-landscape:max-h-none desktop:max-h-[min(460px,calc(100dvh-390px))]">
       {!canChat ? (
         <div className="flex-1 flex items-center justify-center px-6 text-center">
           <p className="text-xs text-gray-400">

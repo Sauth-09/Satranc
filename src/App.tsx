@@ -1297,6 +1297,43 @@ export function App() {
     </div>
   );
 
+  const renderCapturedCard = () => {
+    const isLocal = config.mode === 'local';
+    const leftLabel = isLocal ? 'Beyaz Aldı' : 'Aldıkların';
+    const rightLabel = isLocal ? 'Siyah Aldı' : 'Kaptırdıkların';
+
+    const leftGroups = isLocal
+      ? material.capturedByWhite
+      : humanColor === 'w'
+        ? material.capturedByWhite
+        : material.capturedByBlack;
+    const rightGroups = isLocal
+      ? material.capturedByBlack
+      : humanColor === 'w'
+        ? material.capturedByBlack
+        : material.capturedByWhite;
+
+    const leftPieceColor: Color = isLocal ? 'b' : opponentColor;
+    const rightPieceColor: Color = isLocal ? 'w' : humanColor;
+
+    const myAdv = isLocal
+      ? material.whiteAdvantage
+      : humanColor === 'w'
+        ? material.whiteAdvantage
+        : -material.whiteAdvantage;
+    const leftAdv = myAdv > 0 ? myAdv : 0;
+    const rightAdv = myAdv < 0 ? -myAdv : 0;
+
+    return (
+      <div className="rounded-xl bg-[#1C2129] border border-white/8 overflow-hidden">
+        <div className="grid grid-cols-2 divide-x divide-white/8">
+          {renderCapturedSide(leftLabel, leftGroups, leftPieceColor, leftAdv, 'gain')}
+          {renderCapturedSide(rightLabel, rightGroups, rightPieceColor, rightAdv, 'loss')}
+        </div>
+      </div>
+    );
+  };
+
   const renderCapturedTopBar = () => {
     const isLocal = config.mode === 'local';
     const showOpponentMeta = config.mode === 'online' || config.timeControl !== 'untimed';
@@ -1392,7 +1429,7 @@ export function App() {
     const isOnlineOpponent = config.mode === 'online' && side === opponentColor && Boolean(opponentUid);
 
     return (
-      <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-[#1C2129] border border-white/8">
+      <div className="flex items-center justify-between gap-3 px-3 py-2 desktop:py-1.5 rounded-xl bg-[#1C2129] border border-white/8">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-7 h-7 rounded-lg bg-[#262C36] border border-white/10 p-1 shrink-0">
             <ChessPiece type="k" color={side} />
@@ -1653,7 +1690,7 @@ export function App() {
     <div className="min-h-dvh flex flex-col bg-[#12151A] text-gray-100">
       {/* 3-Zone Top Bar */}
       <header className="border-b border-white/8 bg-[#12151A] shrink-0">
-        <div className="max-w-[1200px] mx-auto px-3 sm:px-6 h-14 sm:h-16 short-landscape:h-11 flex items-center justify-between gap-3 md:gap-4 lg:gap-8">
+        <div className="max-w-[1200px] mx-auto px-3 sm:px-6 h-14 sm:h-16 desktop:h-14 short-landscape:h-11 flex items-center justify-between gap-3 md:gap-4 lg:gap-8">
           <button
             type="button"
             onClick={() => navigateToScreen('home')}
@@ -1720,9 +1757,9 @@ export function App() {
 
       {/* Main Content Shell */}
       <main
-        className={`flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-5 lg:pt-4 short-landscape:pt-2 ${
+        className={`flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-5 desktop:pt-3 short-landscape:pt-2 ${
           screen !== 'home'
-            ? 'pb-20 short-landscape:pb-16 md:pb-6 md:short-landscape:pb-3'
+            ? 'pb-20 short-landscape:pb-16 md:pb-6 desktop:pb-3 md:short-landscape:pb-3'
             : 'pb-4 sm:pb-6 short-landscape:pb-3'
         }`}
       >
@@ -1856,10 +1893,11 @@ export function App() {
 
         {screen === 'play' && (
           <>
-            <div className="grid grid-cols-1 min-[560px]:short-landscape:grid-cols-[auto_minmax(250px,1fr)] lg:grid-cols-[auto_minmax(340px,1fr)] gap-3 sm:gap-5 lg:gap-8 items-start">
+            <div className="grid grid-cols-1 min-[560px]:short-landscape:grid-cols-[auto_minmax(250px,1fr)] desktop:grid-cols-[auto_minmax(340px,1fr)] gap-3 sm:gap-5 desktop:gap-6 items-start">
               {/* Board Column */}
-              <div className="flex flex-col gap-2 sm:gap-2.5 w-full max-w-[min(100%,600px,calc(100dvh-235px))] md:max-w-[min(100%,600px,calc(100dvh-250px))] lg:max-w-[min(100%,600px,calc(100dvh-295px))] min-[560px]:short-landscape:w-[min(45vw,calc(100dvh-116px))] min-[560px]:short-landscape:max-w-none md:short-landscape:w-[min(47vw,calc(100dvh-68px))] mx-auto min-[560px]:short-landscape:mx-0 lg:mx-0">
-                <div className="short-landscape:hidden">{renderCapturedTopBar()}</div>
+              <div className="flex flex-col gap-2 sm:gap-2.5 w-full max-w-[min(100%,600px,calc(100dvh-235px))] md:max-w-[min(100%,600px,calc(100dvh-250px))] desktop:w-[min(58vw,660px,calc(100dvh-190px))] desktop:max-w-none min-[560px]:short-landscape:w-[min(45vw,calc(100dvh-116px))] min-[560px]:short-landscape:max-w-none md:short-landscape:w-[min(47vw,calc(100dvh-68px))] mx-auto min-[560px]:short-landscape:mx-0 desktop:mx-0">
+                <div className="desktop:hidden short-landscape:hidden">{renderCapturedTopBar()}</div>
+                <div className="hidden desktop:block">{renderPlayerBar(topColor)}</div>
 
                 <div className="relative">
                   <ChessBoard
@@ -1888,6 +1926,9 @@ export function App() {
 
               {/* Side / Bottom Column */}
               <div className="flex flex-col gap-2.5 min-w-0 min-[560px]:short-landscape:max-h-[calc(100dvh-116px)] md:short-landscape:max-h-[calc(100dvh-68px)] min-[560px]:short-landscape:overflow-y-auto min-[560px]:short-landscape:pr-0.5">
+                {/* Desktop Captured Pieces Card moved to side column */}
+                <div className="hidden desktop:block">{renderCapturedCard()}</div>
+
                 {/* Compact landscape player & captured bars */}
                 <div className="hidden short-landscape:flex flex-col gap-2">
                   {renderCapturedTopBar()}
@@ -1899,7 +1940,7 @@ export function App() {
                 {renderQuickActionsGrid('hidden short-landscape:grid lg:hidden')}
 
                 {/* Side / Bottom Panel */}
-                <aside className="flex flex-col bg-[#1C2129] border border-white/8 rounded-xl overflow-hidden lg:min-h-[min(540px,calc(100dvh-275px))] short-landscape:min-h-0">
+                <aside className="flex flex-col bg-[#1C2129] border border-white/8 rounded-xl overflow-hidden desktop:min-h-[min(480px,calc(100dvh-235px))] short-landscape:min-h-0">
                   <div className="px-3.5 sm:px-5 py-3 border-b border-white/8 flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
                       <h1 className="text-sm sm:text-base font-semibold text-gray-100 truncate">
@@ -2253,8 +2294,8 @@ export function App() {
             )}
                   </aside>
 
-                {/* Short-landscape Share Action inside scrollable side column */}
-                <div className="hidden short-landscape:flex items-center justify-center gap-3 text-xs pt-0.5 pb-1">
+                {/* Short-landscape & Desktop Share Action inside side column */}
+                <div className="hidden short-landscape:flex desktop:flex items-center justify-center gap-3 text-xs pt-0.5 pb-1 desktop:pb-0">
                   <button
                     type="button"
                     onClick={() => setFriendsOpen(true)}
@@ -2279,8 +2320,8 @@ export function App() {
               </div>
             </div>
 
-            {/* Compact Bottom Share Action in Play view (non-short-landscape) */}
-            <div className="mt-3 short-landscape:hidden flex items-center justify-center gap-3 text-xs pb-1">
+            {/* Compact Bottom Share Action in Play view (non-desktop, non-short-landscape) */}
+            <div className="mt-3 desktop:hidden short-landscape:hidden flex items-center justify-center gap-3 text-xs pb-1">
               <button
                 type="button"
                 onClick={() => setFriendsOpen(true)}
