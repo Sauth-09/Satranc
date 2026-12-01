@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Gamepad2, Trash2 } from 'lucide-react';
+import { Gamepad2, Home, Trash2 } from 'lucide-react';
 import { LocalGameSlot } from '../types/localGames';
 import { OnlineGameDoc } from '../types/online';
 import { getDifficultyLabel } from '../utils/difficulty';
@@ -14,6 +14,7 @@ interface MyGamesViewProps {
   finishedOnlineGames: OnlineGameDoc[];
   currentUid: string | null;
   isSignedIn: boolean;
+  onGoHome: () => void;
   onResumeGame: (item: UnifiedGameCardItem) => void;
   onReviewLocalGame: (slot: LocalGameSlot) => void;
   onReviewOnlineGame: (game: OnlineGameDoc) => void;
@@ -35,6 +36,7 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
   finishedOnlineGames,
   currentUid,
   isSignedIn,
+  onGoHome,
   onResumeGame,
   onReviewLocalGame,
   onReviewOnlineGame,
@@ -113,14 +115,12 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-gray-100">Oyunlarım</h1>
-          <p className="text-xs font-mono-tabular text-gray-400 mt-0.5">
-            {activeGames.length} devam eden maç
-            {myTurnCount > 0 ? ` · ${myTurnCount} maçta sıra sende` : ''}
-          </p>
-        </div>
+      <div>
+        <h1 className="font-display text-2xl font-bold text-gray-100">Oyunlarım</h1>
+        <p className="text-xs font-mono-tabular text-gray-400 mt-0.5">
+          {activeGames.length} devam eden maç
+          {myTurnCount > 0 ? ` · ${myTurnCount} maçta sıra sende` : ''}
+        </p>
       </div>
 
       {/* Filter Tabs */}
@@ -170,10 +170,18 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
                 : 'Bu filtrede aktif maç bulunamadı'}
             </p>
             <p className="text-xs text-gray-400">
-              Yeni bir oyun başlatarak bilgisayara karşı veya arkadaşlarınızla aynı anda birden fazla
-              maç oynayabilirsiniz.
+              Ana sayfadan yeni bir oyun başlatarak bilgisayara karşı veya arkadaşlarınızla aynı
+              anda birden fazla maç oynayabilirsiniz.
             </p>
           </div>
+          <button
+            type="button"
+            onClick={onGoHome}
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors cursor-pointer"
+          >
+            <Home className="w-4 h-4" />
+            <span>Ana Sayfaya Git</span>
+          </button>
         </div>
       ) : (
         <div className="space-y-3">

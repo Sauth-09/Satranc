@@ -1495,7 +1495,7 @@ export function App() {
       {/* Main Content Shell */}
       <main
         className={`flex-1 max-w-[1200px] w-full mx-auto px-3 sm:px-6 py-4 sm:py-7 ${
-          screen !== 'play' ? 'pb-24 md:pb-8' : ''
+          screen !== 'home' ? 'pb-24 md:pb-8' : ''
         }`}
       >
         {/* Pending Room Link Banner when not yet signed in */}
@@ -1561,6 +1561,7 @@ export function App() {
             onOpenGames={() => navigateToScreen('games')}
             onOpenFriends={() => navigateToScreen('friends')}
             onOpenProfile={() => navigateToScreen('profile')}
+            onOpenSettings={() => setSettingsOpen(true)}
             onOpenShare={() => setShareOpen(true)}
           />
         )}
@@ -1572,6 +1573,7 @@ export function App() {
             finishedOnlineGames={finishedOnlineGames}
             currentUid={user?.uid ?? null}
             isSignedIn={Boolean(user && profile)}
+            onGoHome={() => navigateToScreen('home')}
             onResumeGame={handleResumeUnifiedGame}
             onReviewLocalGame={resumeLocalGame}
             onReviewOnlineGame={(game) => enterOnlineGame(game.id, game.timeControl)}
@@ -1733,22 +1735,31 @@ export function App() {
                   </div>
 
                   {config.mode === 'online' && onlineGame ? (
-                    onlineGame.whiteUid && onlineGame.blackUid ? (
+                    <div className="flex items-center gap-2">
+                      {onlineGame.whiteUid && onlineGame.blackUid && (
+                        <button
+                          type="button"
+                          disabled={
+                            rematchBusy || onlineGame.rematchRequestedBy === humanColor
+                          }
+                          onClick={() => void handleRematch()}
+                          className="min-h-[44px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          {onlineGame.rematchRequestedBy === humanColor
+                            ? 'Rövanş Bekleniyor...'
+                            : onlineGame.rematchRequestedBy === opponentColor
+                              ? 'Rövanşı Kabul Et'
+                              : 'Rövanş İste'}
+                        </button>
+                      )}
                       <button
                         type="button"
-                        disabled={
-                          rematchBusy || onlineGame.rematchRequestedBy === humanColor
-                        }
-                        onClick={() => void handleRematch()}
-                        className="min-h-[44px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        onClick={() => navigateToScreen('home')}
+                        className="min-h-[44px] px-3.5 py-2 text-xs font-medium text-gray-200 bg-white/8 hover:bg-white/12 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                       >
-                        {onlineGame.rematchRequestedBy === humanColor
-                          ? 'Rövanş Bekleniyor...'
-                          : onlineGame.rematchRequestedBy === opponentColor
-                            ? 'Rövanşı Kabul Et'
-                            : 'Rövanş İste'}
+                        Ana Sayfa
                       </button>
-                    ) : null
+                    </div>
                   ) : (
                     <button
                       type="button"
@@ -2193,12 +2204,12 @@ export function App() {
           </aside>
         </div>
 
-        {/* Compact Bottom Bar (Arkadaşlar & Paylaş only in Play view) */}
+        {/* Compact Bottom Share Action in Play view */}
         <div className="mt-3 flex items-center justify-center gap-3 text-xs pb-1">
           <button
             type="button"
             onClick={() => setFriendsOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-200 transition-colors whitespace-nowrap cursor-pointer"
+            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-200 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Users className="w-3.5 h-3.5 text-gray-300 shrink-0" />
             <span>
@@ -2220,8 +2231,8 @@ export function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation Bar (Hub views) */}
-      {screen !== 'play' && (
+      {/* Mobile Bottom Navigation Bar (All views except Home) */}
+      {screen !== 'home' && (
         <nav
           aria-label="Ana gezinme"
           className="md:hidden fixed bottom-0 inset-x-0 z-40 h-16 bg-[#171B22]/95 backdrop-blur-md border-t border-white/10 grid grid-cols-4"
@@ -2229,9 +2240,7 @@ export function App() {
           <button
             type="button"
             onClick={() => navigateToScreen('home')}
-            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-              screen === 'home' ? 'text-amber-300' : 'text-gray-400 active:text-gray-200'
-            }`}
+            className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-gray-400 active:text-gray-200 transition-colors"
           >
             <Home className="w-5 h-5" />
             <span>Ana Sayfa</span>
