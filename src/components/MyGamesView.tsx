@@ -116,7 +116,9 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
     <div className="max-w-4xl mx-auto space-y-5 sm:space-y-6">
       {/* Header Row */}
       <div>
-        <h1 className="font-display text-2xl font-bold text-gray-100">Oyunlarım</h1>
+        <h1 className="font-display text-xl sm:text-2xl short-landscape:text-lg font-bold tracking-tight text-gray-100">
+          Oyunlarım
+        </h1>
         <p className="text-xs font-mono-tabular text-gray-400 mt-0.5">
           {activeGames.length} devam eden maç
           {myTurnCount > 0 ? ` · ${myTurnCount} maçta sıra sende` : ''}

@@ -19,7 +19,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({ topic, onClose }) => {
         className="w-full max-w-lg bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[88dvh]"
       >
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 shrink-0">
-          <h2 className="font-display text-xl font-semibold text-gray-100">
+          <h2 className="font-display text-lg sm:text-xl font-semibold text-gray-100">
             {topic === 'rules' && 'Nasıl Oynanır?'}
             {topic === 'notation' && 'Cebirsel Notasyon'}
             {topic === 'license' && 'Lisans ve Motor Bilgisi'}

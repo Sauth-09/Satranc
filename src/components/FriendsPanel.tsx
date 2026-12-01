@@ -157,7 +157,7 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
           <div className="pt-2 border-t border-white/8 flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs text-gray-400">Arkadaş Kodun</p>
-              <p className="font-mono-tabular text-lg font-bold tracking-widest text-amber-300">
+              <p className="font-mono-tabular text-lg sm:text-xl font-bold tracking-widest text-amber-300">
                 {profile.friendCode}
               </p>
             </div>

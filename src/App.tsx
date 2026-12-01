@@ -1522,7 +1522,7 @@ export function App() {
           className={`${spacingClass} flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#1C2129] border border-amber-400/35`}
         >
           <div className="min-w-0">
-            <p className="font-display text-lg font-semibold text-gray-100">
+            <p className="font-display text-lg sm:text-xl font-semibold text-gray-100">
               {effectiveResult.title}
             </p>
             <p className="text-xs text-gray-400">{effectiveResult.reason}</p>
@@ -1655,7 +1655,7 @@ export function App() {
           <button
             type="button"
             onClick={() => navigateToScreen('home')}
-            className="inline-flex items-center gap-1.5 font-display text-xl sm:text-2xl short-landscape:text-lg font-bold tracking-tight text-gray-100 hover:text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 font-display text-2xl sm:text-[28px] short-landscape:text-xl font-bold tracking-tight text-gray-100 hover:text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {screen === 'play' && <ArrowLeft className="w-4 h-4 md:hidden text-gray-400" />}
             <span>Satranç</span>
@@ -1812,7 +1812,9 @@ export function App() {
         {screen === 'friends' && (
           <div className="max-w-4xl mx-auto space-y-5">
             <div>
-              <h1 className="font-display text-2xl font-bold text-gray-100">Arkadaşlar</h1>
+              <h1 className="font-display text-xl sm:text-2xl short-landscape:text-lg font-bold tracking-tight text-gray-100">
+                Arkadaşlar
+              </h1>
               <p className="text-xs text-gray-400 mt-0.5">
                 6 haneli arkadaş kodunla arkadaş ekle, gelen davetleri kabul et ve tek dokunuşla
                 maça davet gönder.
@@ -2373,7 +2375,10 @@ export function App() {
             className="w-full max-w-xs bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl p-5 space-y-3 max-h-[92dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between">
-              <h2 id="share-modal-title" className="font-display text-lg font-semibold text-gray-100">
+              <h2
+                id="share-modal-title"
+                className="font-display text-lg sm:text-xl font-semibold text-gray-100"
+              >
                 Uygulamayı Paylaş
               </h2>
               <button

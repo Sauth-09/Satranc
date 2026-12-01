@@ -29,7 +29,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-2.5">
             <Users className="w-5 h-5 text-amber-400" />
-            <h2 id="friends-modal-title" className="font-display text-xl font-semibold text-gray-100">
+            <h2 id="friends-modal-title" className="font-display text-lg sm:text-xl font-semibold text-gray-100">
               Arkadaşlar
             </h2>
           </div>

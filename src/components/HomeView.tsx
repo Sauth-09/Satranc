@@ -106,7 +106,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <p className="text-xs font-medium text-amber-300/90 truncate">
             Hoş geldin, {displayName}
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl short-landscape:text-xl font-bold tracking-tight text-gray-100">
+          <h1 className="font-display text-xl sm:text-2xl short-landscape:text-lg font-bold tracking-tight text-gray-100">
             Yeni Bir Satranç Maçı Başlat
           </h1>
         </div>
@@ -114,9 +114,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <button
           type="button"
           onClick={onNewGame}
-          className="min-h-[46px] sm:min-h-[48px] px-5 sm:px-6 py-2.5 sm:py-3 inline-flex items-center justify-center gap-2 text-sm sm:text-base font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          className="min-h-[44px] sm:min-h-[46px] px-5 sm:px-6 py-2.5 inline-flex items-center justify-center gap-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Plus className="w-5 h-5" />
+          <Plus className="w-4 h-4 sm:w-5 sm:h-5" />
           <span>Yeni Oyun</span>
         </button>
       </section>
@@ -133,7 +133,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <Gamepad2 className="w-5 h-5 text-amber-400" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-gray-100">Oyunlarım</p>
+              <p className="text-sm sm:text-base font-semibold text-gray-100">Oyunlarım</p>
               <p className="text-xs font-mono-tabular text-gray-400 mt-0.5 truncate">
                 {activeGames.length > 0
                   ? `${activeGames.length} aktif maç`
@@ -155,7 +155,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <Users className="w-5 h-5 text-amber-400" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-gray-100">Arkadaşlar</p>
+              <p className="text-sm sm:text-base font-semibold text-gray-100">Arkadaşlar</p>
               <p className="text-xs text-gray-400 mt-0.5 truncate">
                 {pendingNotificationsCount > 0
                   ? `${pendingNotificationsCount} yeni bildirim`
@@ -178,7 +178,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <User className="w-5 h-5 text-amber-400" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-gray-100">Profilim</p>
+              <p className="text-sm sm:text-base font-semibold text-gray-100">Profilim</p>
               <p className="text-xs font-mono-tabular text-gray-400 mt-0.5 truncate">
                 {totalStats.played} maç · {totalStats.wins} galibiyet
               </p>
@@ -197,7 +197,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <SlidersHorizontal className="w-5 h-5 text-amber-400" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-gray-100">Ayarlar</p>
+              <p className="text-sm sm:text-base font-semibold text-gray-100">Ayarlar</p>
               <p className="text-xs text-gray-400 mt-0.5 truncate">
                 Tahta, ses, kurallar ve notasyon
               </p>

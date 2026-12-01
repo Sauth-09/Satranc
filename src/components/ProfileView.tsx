@@ -86,7 +86,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   return (
     <div className="max-w-4xl mx-auto space-y-5 sm:space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold text-gray-100">Profilim</h1>
+        <h1 className="font-display text-xl sm:text-2xl short-landscape:text-lg font-bold tracking-tight text-gray-100">
+          Profilim
+        </h1>
         <p className="text-xs text-gray-400 mt-0.5">
           Görünen adın, arkadaş kodun, hesap bağlantın ve maç istatistiklerin.
         </p>
@@ -194,7 +196,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="pt-4 border-t border-white/8 flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs text-gray-400">Arkadaş Kodun</p>
-              <p className="font-mono-tabular text-xl font-bold tracking-widest text-amber-300 mt-0.5">
+              <p className="font-mono-tabular text-lg sm:text-xl font-bold tracking-widest text-amber-300 mt-0.5">
                 {profile.friendCode}
               </p>
             </div>
@@ -222,7 +224,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {/* Statistics Card */}
       <section className="p-4 sm:p-5 rounded-2xl bg-[#1C2129] border border-white/10 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-gray-100">Maç İstatistikleri</h2>
+          <h2 className="text-sm sm:text-base font-semibold text-gray-100">Maç İstatistikleri</h2>
           <span className="text-xs text-gray-400">Bilgisayar + Online</span>
         </div>
 

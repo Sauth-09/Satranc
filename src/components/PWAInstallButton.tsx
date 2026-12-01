@@ -36,7 +36,7 @@ export const PWAInstallButton: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
           <div className="w-full max-w-sm rounded-xl bg-[#1C2129] border border-white/10 p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="font-display text-lg font-semibold text-gray-100">
+              <h3 className="font-display text-lg sm:text-xl font-semibold text-gray-100">
                 Telefona Uygulama Olarak Yükle
               </h3>
               <button
