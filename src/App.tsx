@@ -32,6 +32,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { DetailedInfoPanel } from './components/DetailedInfoPanel';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { FullscreenButton } from './components/FullscreenButton';
 import { FriendsModal } from './components/FriendsModal';
 import { FriendsPanel } from './components/FriendsPanel';
 import { HomeView } from './components/HomeView';
@@ -1710,6 +1711,7 @@ export function App() {
 
           <div className="flex items-center gap-2 shrink-0">
             <PWAInstallButton />
+            <FullscreenButton />
           </div>
         </div>
       </header>
