@@ -280,6 +280,18 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('_r')) {
+        url.searchParams.delete('_r');
+        window.history.replaceState({}, '', url.toString());
+      }
+    } catch {
+      // ignore history errors
+    }
+  }, []);
+
+  useEffect(() => {
     const unsubscribe = maiaEngine.subscribe((nextState, nextProgress) => {
       setMaiaState(nextState);
       setMaiaProgress(nextProgress);
@@ -2244,9 +2256,9 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setShareOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-amber-300 transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-100 transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    <Share2 className="w-3.5 h-3.5 shrink-0" />
+                    <Share2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                     <span>Paylaş</span>
                   </button>
                 </div>
@@ -2270,9 +2282,9 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setShareOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-amber-300 transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-100 transition-colors whitespace-nowrap cursor-pointer"
               >
-                <Share2 className="w-3.5 h-3.5 shrink-0" />
+                <Share2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                 <span>Paylaş</span>
               </button>
             </div>

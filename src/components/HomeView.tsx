@@ -1,5 +1,14 @@
-import React from 'react';
-import { ChevronRight, Gamepad2, Plus, Share2, SlidersHorizontal, User, Users } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  ChevronRight,
+  Gamepad2,
+  Plus,
+  RefreshCw,
+  Share2,
+  SlidersHorizontal,
+  User,
+  Users,
+} from 'lucide-react';
 import { PlayerStatsSummary } from '../types/localGames';
 import { UnifiedGameCardItem } from '../utils/localGamesStorage';
 
@@ -35,6 +44,59 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenShare,
 }) => {
   const myTurnCount = activeGames.filter((g) => g.isMyTurn).length;
+  const [reloadingApp, setReloadingApp] = useState(false);
+  const [reloadNotice, setReloadNotice] = useState<string | null>(null);
+
+  const handleReloadApp = async () => {
+    if (reloadingApp) return;
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setReloadNotice('Güncelleme için internet bağlantısı gerekir.');
+      window.setTimeout(() => setReloadNotice(null), 3000);
+      return;
+    }
+
+    setReloadingApp(true);
+    setReloadNotice(null);
+
+    try {
+      // Unregister active/waiting service workers so stale precache cannot block fresh bundles.
+      // Auth state lives in IndexedDB / localStorage and remains untouched.
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
+        await Promise.all(
+          regs.map(async (reg) => {
+            try {
+              await reg.update();
+              if (reg.waiting) {
+                reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+              }
+              await reg.unregister();
+            } catch {
+              // ignore individual SW cleanup errors
+            }
+          }),
+        );
+      }
+
+      if ('caches' in window) {
+        const keys = await window.caches.keys().catch(() => []);
+        await Promise.all(
+          keys
+            .filter((key) => !key.startsWith('maia3-model-'))
+            .map((key) => window.caches.delete(key).catch(() => false)),
+        );
+      }
+
+      const targetUrl = new URL(window.location.href);
+      targetUrl.searchParams.delete('_r');
+      await fetch(targetUrl.toString(), { cache: 'reload' }).catch(() => {});
+      targetUrl.searchParams.set('_r', String(Date.now()));
+      window.location.replace(targetUrl.toString());
+    } catch {
+      window.location.reload();
+    }
+  };
 
   return (
     <div className="max-w-4xl mx-auto space-y-4 sm:space-y-5 short-landscape:space-y-3">
@@ -145,16 +207,34 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
       </section>
 
-      {/* Compact Share Trigger */}
-      <div className="pt-1 flex items-center justify-center">
-        <button
-          type="button"
-          onClick={onOpenShare}
-          className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/8 text-xs font-medium text-amber-300 transition-colors cursor-pointer"
-        >
-          <Share2 className="w-3.5 h-3.5" />
-          <span>Paylaş</span>
-        </button>
+      {/* Compact Share & App Update Actions */}
+      <div className="pt-1 flex flex-col items-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={onOpenShare}
+            className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/8 text-xs font-medium text-gray-100 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Share2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>Paylaş</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleReloadApp()}
+            disabled={reloadingApp}
+            className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/8 text-xs font-medium text-gray-100 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 text-amber-400 shrink-0 ${reloadingApp ? 'animate-spin' : ''}`}
+            />
+            <span>{reloadingApp ? 'Yenileniyor...' : 'Uygulamayı Yenile'}</span>
+          </button>
+        </div>
+
+        {reloadNotice && (
+          <p className="text-[11px] text-amber-300/90 text-center">{reloadNotice}</p>
+        )}
       </div>
     </div>
   );

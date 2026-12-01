@@ -301,6 +301,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             </div>
           </section>
+
+          <p className="pt-1 text-center text-[11px] font-medium tracking-wider text-gray-500">
+            Powered by S.ERKUT
+          </p>
         </div>
 
         <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-white/10 bg-[#171B22] flex flex-wrap items-center justify-between gap-3 shrink-0">
