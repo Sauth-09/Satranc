@@ -31,7 +31,7 @@
 
 **Satranç**, gereksiz karmaşıklıktan uzak, hem masaüstünde hem mobilde akıcı çalışan; tarayıcı içinde **Maia-3 sinir ağı** ile insan benzeri yapay zekâya karşı oynayabileceğiniz, aynı ekranda 2 kişilik maç yapabileceğiniz ve **Firebase** altyapısı üzerinden arkadaşlarınızla gerçek zamanlı online karşılaşmalar düzenleyebileceğiniz modern bir web ve **PWA** uygulamasıdır.
 
-**Canlı Demo:** [https://sauth-09.github.io/Satranc/](https://sauth-09.github.io/Satranc/)
+**Oyun Sayfası:** [https://sauth-09.github.io/Satranc/](https://sauth-09.github.io/Satranc/)
 
 ---
 
