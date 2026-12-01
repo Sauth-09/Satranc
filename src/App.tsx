@@ -889,7 +889,7 @@ export function App() {
       const prediction = await maiaEngine.predictMove({
         fen,
         priorMoves,
-        elo: settings.maiaElo,
+        elo: config.maiaElo,
         temperature: settings.temperature,
         topK: 5,
       });
@@ -915,6 +915,7 @@ export function App() {
     };
   }, [
     commitMove,
+    config.maiaElo,
     config.mode,
     fen,
     history,
@@ -922,7 +923,6 @@ export function App() {
     liveTurn,
     screen,
     settings.botDelayMs,
-    settings.maiaElo,
     settings.temperature,
     status,
   ]);
@@ -2230,7 +2230,7 @@ export function App() {
                 pgnText={pgnText}
                 priorMoves={effectiveHistory.map((m) => m.uci)}
                 moveCount={effectiveHistory.length}
-                maiaElo={settings.maiaElo}
+                maiaElo={config.maiaElo}
                 maiaState={maiaState}
                 maiaProgress={maiaProgress}
                 lastWdl={lastWdl}

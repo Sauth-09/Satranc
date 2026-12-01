@@ -3,7 +3,11 @@ import { Check, Copy, Link2, SlidersHorizontal, UserPlus, Users, X } from 'lucid
 import { useAuth } from '../contexts/AuthContext';
 import { createOnlineRoom, joinOnlineRoom } from '../services/onlineService';
 import { FriendEntry } from '../types/online';
-import { getDifficultyLabel } from '../utils/difficulty';
+import {
+  DIFFICULTY_PRESETS,
+  getDifficultyLabel,
+  snapDifficultyPreset,
+} from '../utils/difficulty';
 import { BoardTheme } from './ChessBoard';
 
 export type GameMode = 'bot' | 'local' | 'online';
@@ -30,13 +34,6 @@ interface NewGameModalProps {
   onEnterOnlineGame: (gameId: string, timeControl: TimeControlOption) => void;
 }
 
-const DIFFICULTY_PRESETS = [
-  { value: 1100, label: 'Kolay' },
-  { value: 1500, label: 'Orta' },
-  { value: 1900, label: 'Zor' },
-  { value: 2200, label: 'Usta' },
-];
-
 export const NewGameModal: React.FC<NewGameModalProps> = ({
   open,
   currentConfig,
@@ -51,7 +48,9 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
     useAuth();
 
   const [mode, setMode] = useState<GameMode>(currentConfig.mode);
-  const [maiaElo, setMaiaElo] = useState<number>(currentConfig.maiaElo);
+  const [maiaElo, setMaiaElo] = useState<number>(() =>
+    snapDifficultyPreset(currentConfig.maiaElo),
+  );
   const [playerColor, setPlayerColor] = useState<ColorPreference>(currentConfig.playerColor);
   const [timeControl, setTimeControl] = useState<TimeControlOption>(currentConfig.timeControl);
   const [boardTheme, setBoardTheme] = useState<BoardTheme>(currentConfig.boardTheme);
@@ -65,7 +64,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
 
   useEffect(() => {
     if (open) {
-      setMaiaElo(currentConfig.maiaElo);
+      setMaiaElo(snapDifficultyPreset(currentConfig.maiaElo));
       setPlayerColor(currentConfig.playerColor);
       setTimeControl(currentConfig.timeControl);
       setBoardTheme(currentConfig.boardTheme);

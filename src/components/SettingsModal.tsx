@@ -1,7 +1,6 @@
 import React from 'react';
 import { X, RotateCcw, BookOpen, Hash, Scale } from 'lucide-react';
 import { AppSettings, DEFAULT_SETTINGS } from '../types/settings';
-import { getDifficultyLabel } from '../utils/difficulty';
 import { BoardTheme } from './ChessBoard';
 import { PWAInstallButton } from './PWAInstallButton';
 import { InfoTopic } from './InfoModal';
@@ -58,8 +57,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onChange({ ...settings, [key]: value });
   };
 
-  const difficultyLabel = getDifficultyLabel(settings.maiaElo);
-
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div
@@ -86,35 +83,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Bilgisayar Ayarları */}
           <section className="space-y-4">
             <h3 className="text-xs font-semibold text-amber-400">Bilgisayar Ayarları</h3>
-
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <label htmlFor="difficulty-slider" className="text-sm font-medium text-gray-100">
-                  Bilgisayar Zorluk Derecesi
-                </label>
-                <span className="text-sm font-semibold text-amber-300">
-                  {difficultyLabel}{' '}
-                  <span className="font-mono-tabular text-xs text-gray-400 font-normal">
-                    ({settings.maiaElo})
-                  </span>
-                </span>
-              </div>
-              <input
-                id="difficulty-slider"
-                type="range"
-                min={600}
-                max={2600}
-                step={50}
-                value={settings.maiaElo}
-                onChange={(e) => update('maiaElo', Number(e.target.value))}
-                className="w-full accent-amber-400 cursor-pointer"
-              />
-              <div className="flex items-center justify-between text-[11px] text-gray-400 mt-1">
-                <span>Çok Kolay</span>
-                <span>Orta</span>
-                <span>Usta</span>
-              </div>
-            </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-100 mb-2">
