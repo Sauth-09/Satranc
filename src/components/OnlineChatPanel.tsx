@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Send } from 'lucide-react';
 import { GameMessageDoc, OnlineGameDoc, PublicProfile } from '../types/online';
 import { sendGameMessage } from '../services/onlineService';
+import { formatShortDateTime } from '../utils/dateTime';
 
 interface OnlineChatPanelProps {
   game: OnlineGameDoc;
@@ -58,15 +59,24 @@ export const OnlineChatPanel: React.FC<OnlineChatPanelProps> = ({ game, profile,
                 </p>
               </div>
             ) : (
-              messages.map((msg) => {
+              messages.map((msg, idx) => {
                 const isMine = msg.senderUid === profile.uid;
+                const isLatest = idx === messages.length - 1;
+                const latestTimeText = isLatest
+                  ? formatShortDateTime(msg.createdAt?.toMillis())
+                  : '';
                 return (
                   <div
                     key={msg.id}
                     className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
                   >
-                    <span className="text-[11px] text-gray-500 mb-0.5 px-1">
-                      {isMine ? 'Sen' : msg.senderName}
+                    <span className="text-[11px] text-gray-500 mb-0.5 px-1 flex items-center gap-1.5">
+                      <span>{isMine ? 'Sen' : msg.senderName}</span>
+                      {latestTimeText && (
+                        <span className="font-mono-tabular text-[10px] text-gray-500">
+                          · {latestTimeText}
+                        </span>
+                      )}
                     </span>
                     <div
                       className={`max-w-[85%] px-3 py-2 rounded-xl text-sm ${

@@ -82,6 +82,7 @@ import {
   UnifiedGameCardItem,
   upsertLocalGame,
 } from './utils/localGamesStorage';
+import { formatShortDateTime } from './utils/dateTime';
 import { soundEngine } from './utils/sound';
 
 type AppScreen = 'home' | 'games' | 'friends' | 'profile' | 'play';
@@ -213,6 +214,9 @@ export function App() {
   const [guestName, setGuestName] = useState<string>(() => loadGuestDisplayName());
   const [activeLocalGameId, setActiveLocalGameId] = useState<string | null>(null);
   const activeLocalCreatedAtRef = useRef<number>(Date.now());
+  const [localStartedAtMs, setLocalStartedAtMs] = useState<number>(() => Date.now());
+  const [localEndedAtMs, setLocalEndedAtMs] = useState<number | null>(null);
+  const [lastLocalMoveAtMs, setLastLocalMoveAtMs] = useState<number | null>(null);
   const whiteTimeMsRef = useRef<number>(0);
   const blackTimeMsRef = useRef<number>(0);
 
@@ -677,6 +681,9 @@ export function App() {
 
       setActiveLocalGameId(newLocalId);
       activeLocalCreatedAtRef.current = now;
+      setLocalStartedAtMs(now);
+      setLocalEndedAtMs(null);
+      setLastLocalMoveAtMs(null);
       setConfig(nextConfig);
       setHumanColor(resolvedHuman);
       setFen(fresh.fen());
@@ -712,8 +719,16 @@ export function App() {
       setRoomCodeInUrl(null);
       if (activeTab === 'chat') setActiveTab('moves');
 
+      const resolvedCreatedAt = slot.createdAt || Date.now();
       setActiveLocalGameId(slot.id);
-      activeLocalCreatedAtRef.current = slot.createdAt || Date.now();
+      activeLocalCreatedAtRef.current = resolvedCreatedAt;
+      setLocalStartedAtMs(resolvedCreatedAt);
+      setLocalEndedAtMs(slot.status === 'GAME_OVER' ? slot.updatedAt || Date.now() : null);
+      setLastLocalMoveAtMs(
+        slot.moves.length > 0
+          ? (slot.moves[slot.moves.length - 1]?.playedAt ?? slot.updatedAt ?? null)
+          : null,
+      );
       setConfig({
         mode: slot.mode,
         maiaElo: slot.maiaElo,
@@ -825,6 +840,7 @@ export function App() {
         }
       }
 
+      const moveNow = Date.now();
       const nextRecord: MoveRecord = {
         san: move.san,
         uci: `${move.from}${move.to}${move.promotion ?? ''}`,
@@ -833,10 +849,12 @@ export function App() {
         fenAfter: nextChess.fen(),
         color: move.color,
         piece: move.piece,
+        playedAt: moveNow,
       };
 
       setFen(nextChess.fen());
       setHistory((prev) => [...prev, nextRecord]);
+      setLastLocalMoveAtMs(moveNow);
       setHintMove(null);
 
       if (config.mode === 'local' && settings.autoFlipLocal && !nextChess.isGameOver()) {
@@ -847,6 +865,7 @@ export function App() {
       if (gameOver) {
         setStatus('GAME_OVER');
         setResult(gameOver);
+        setLocalEndedAtMs(moveNow);
         if (settings.soundAlerts) soundEngine.play('gameover');
       } else if (nextChess.inCheck()) {
         if (settings.soundAlerts) soundEngine.play('check');
@@ -943,6 +962,7 @@ export function App() {
           if (prev <= 100) {
             setStatus('GAME_OVER');
             setResult({ winner: 'b', title: 'Siyah Kazandı', reason: 'Süre Doldu' });
+            setLocalEndedAtMs(Date.now());
             if (settings.soundAlerts) soundEngine.play('gameover');
             return 0;
           }
@@ -953,6 +973,7 @@ export function App() {
           if (prev <= 100) {
             setStatus('GAME_OVER');
             setResult({ winner: 'w', title: 'Beyaz Kazandı', reason: 'Süre Doldu' });
+            setLocalEndedAtMs(Date.now());
             if (settings.soundAlerts) soundEngine.play('gameover');
             return 0;
           }
@@ -1025,6 +1046,10 @@ export function App() {
     setHintMove(null);
     setStatus('PLAYING');
     setResult(null);
+    setLocalEndedAtMs(null);
+    setLastLocalMoveAtMs(
+      nextHistory.length > 0 ? (nextHistory[nextHistory.length - 1]?.playedAt ?? null) : null,
+    );
   };
 
   const handleHint = async () => {
@@ -1056,6 +1081,7 @@ export function App() {
     const resigningColor: Color = config.mode === 'bot' ? humanColor : liveTurn;
     const winner: Color = resigningColor === 'w' ? 'b' : 'w';
     setStatus('GAME_OVER');
+    setLocalEndedAtMs(Date.now());
     setResult({
       winner,
       title: winner === 'w' ? 'Beyaz Kazandı' : 'Siyah Kazandı',
@@ -1214,6 +1240,25 @@ export function App() {
   const pendingNotificationsCount = incomingRequests.length + incomingInvites.length;
   const opponentColor: Color = humanColor === 'w' ? 'b' : 'w';
   const opponentOnline = isProfileOnline(opponentProfile);
+
+  const lastMoveTimestampMs =
+    config.mode === 'online'
+      ? onlineGame && onlineGame.moves.length > 0
+        ? (onlineGame.lastMoveAt?.toMillis() ?? onlineGame.updatedAt?.toMillis() ?? null)
+        : null
+      : history.length > 0
+        ? (history[history.length - 1]?.playedAt ?? lastLocalMoveAtMs)
+        : null;
+  const lastMoveTimeText = formatShortDateTime(lastMoveTimestampMs);
+
+  const gameStartedAtMs =
+    config.mode === 'online' ? (onlineGame?.createdAt?.toMillis() ?? null) : localStartedAtMs;
+  const gameEndedAtMs =
+    config.mode === 'online'
+      ? onlineGame?.status === 'finished'
+        ? (onlineGame.updatedAt?.toMillis() ?? onlineGame.lastMoveAt?.toMillis() ?? null)
+        : null
+      : localEndedAtMs;
 
   const activeGames = useMemo(
     () => buildUnifiedActiveGames(localGames, myOnlineGames, user?.uid ?? null),
@@ -2118,10 +2163,17 @@ export function App() {
               <OnlineChatPanel game={onlineGame} profile={profile} messages={chatMessages} />
             ) : activeTab === 'moves' ? (
               <>
-                <div className="px-5 py-2.5 border-b border-white/8 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-gray-400">Son Hamleler</span>
+                <div className="px-5 py-2.5 border-b border-white/8 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xs font-semibold text-gray-400">Son Hamleler</span>
+                    {lastMoveTimeText && (
+                      <span className="text-[11px] font-mono-tabular text-gray-500 whitespace-nowrap">
+                        · {lastMoveTimeText}
+                      </span>
+                    )}
+                  </div>
                   {effectiveHistory.length > 0 && (
-                    <span className="text-xs font-mono-tabular text-gray-500">
+                    <span className="text-xs font-mono-tabular text-gray-500 shrink-0">
                       {Math.ceil(effectiveHistory.length / 2)}. hamle
                     </span>
                   )}
@@ -2289,25 +2341,16 @@ export function App() {
                 lastWdl={lastWdl}
                 lastCandidates={lastCandidates}
                 lastEngineSource={lastEngineSource}
+                startedAtMs={gameStartedAtMs}
+                endedAtMs={gameEndedAtMs}
+                isGameOver={effectiveStatus === 'GAME_OVER'}
                 onHighlightMove={(from, to) => setHintMove({ from, to })}
               />
             )}
                   </aside>
 
                 {/* Short-landscape & Desktop Share Action inside side column */}
-                <div className="hidden short-landscape:flex desktop:flex items-center justify-center gap-3 text-xs pt-0.5 pb-1 desktop:pb-0">
-                  <button
-                    type="button"
-                    onClick={() => setFriendsOpen(true)}
-                    className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-200 transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <Users className="w-3.5 h-3.5 text-gray-300 shrink-0" />
-                    <span>
-                      {pendingNotificationsCount > 0
-                        ? `Arkadaşlar (${pendingNotificationsCount})`
-                        : 'Arkadaşlar'}
-                    </span>
-                  </button>
+                <div className="hidden short-landscape:flex desktop:flex items-center justify-center text-xs pt-0.5 pb-1 desktop:pb-0">
                   <button
                     type="button"
                     onClick={() => setShareOpen(true)}
@@ -2321,19 +2364,7 @@ export function App() {
             </div>
 
             {/* Compact Bottom Share Action in Play view (non-desktop, non-short-landscape) */}
-            <div className="mt-3 desktop:hidden short-landscape:hidden flex items-center justify-center gap-3 text-xs pb-1">
-              <button
-                type="button"
-                onClick={() => setFriendsOpen(true)}
-                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-200 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Users className="w-3.5 h-3.5 text-gray-300 shrink-0" />
-                <span>
-                  {pendingNotificationsCount > 0
-                    ? `Arkadaşlar (${pendingNotificationsCount})`
-                    : 'Arkadaşlar'}
-                </span>
-              </button>
+            <div className="mt-3 desktop:hidden short-landscape:hidden flex items-center justify-center text-xs pb-1">
               <button
                 type="button"
                 onClick={() => setShareOpen(true)}

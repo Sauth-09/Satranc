@@ -9,6 +9,7 @@ export interface MoveRecord {
   fenAfter: string;
   color: Color;
   piece: PieceSymbol;
+  playedAt?: number;
 }
 
 export interface LocalGameResult {

@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Chess, Square } from 'chess.js';
 import { Copy, Check, Cpu, Sparkles } from 'lucide-react';
 import { EnrichedCandidate, MaiaLoadState, maiaEngine } from '../engine/maiaEngine';
 import { getDifficultyLabel } from '../utils/difficulty';
+import { formatDurationTr, formatShortDateTime } from '../utils/dateTime';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { MoveWdl } from 'maia3-js/web';
 
@@ -17,6 +18,9 @@ interface DetailedInfoPanelProps {
   lastWdl: MoveWdl | null;
   lastCandidates: EnrichedCandidate[];
   lastEngineSource: 'maia3' | 'fallback' | null;
+  startedAtMs: number | null;
+  endedAtMs: number | null;
+  isGameOver: boolean;
   onHighlightMove: (from: Square, to: Square) => void;
 }
 
@@ -31,6 +35,9 @@ export const DetailedInfoPanel: React.FC<DetailedInfoPanelProps> = ({
   lastWdl,
   lastCandidates,
   lastEngineSource,
+  startedAtMs,
+  endedAtMs,
+  isGameOver,
   onHighlightMove,
 }) => {
   const isOnline = useOnlineStatus();
@@ -38,6 +45,15 @@ export const DetailedInfoPanel: React.FC<DetailedInfoPanelProps> = ({
   const [manualWdl, setManualWdl] = useState<MoveWdl | null>(null);
   const [manualCandidates, setManualCandidates] = useState<EnrichedCandidate[] | null>(null);
   const [copiedField, setCopiedField] = useState<'fen' | 'pgn' | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (isGameOver || startedAtMs === null) return;
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isGameOver, startedAtMs]);
 
   const chess = useMemo(() => new Chess(fen), [fen]);
   const legalMovesCount = useMemo(() => chess.moves().length, [chess]);
@@ -87,6 +103,13 @@ export const DetailedInfoPanel: React.FC<DetailedInfoPanelProps> = ({
   const winPct = activeWdl ? Math.round(activeWdl.win * 100) : null;
   const drawPct = activeWdl ? Math.round(activeWdl.draw * 100) : null;
   const lossPct = activeWdl ? Math.max(0, 100 - (winPct ?? 0) - (drawPct ?? 0)) : null;
+
+  const startedAtText = startedAtMs ? formatShortDateTime(startedAtMs) : '—';
+  const durationEndMs =
+    isGameOver && endedAtMs ? Math.max(startedAtMs ?? endedAtMs, endedAtMs) : nowMs;
+  const elapsedDurationText = startedAtMs
+    ? formatDurationTr(Math.max(0, durationEndMs - startedAtMs))
+    : '—';
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4 space-y-5 max-h-[380px] sm:max-h-[440px] short-landscape:max-h-none desktop:max-h-[min(460px,calc(100dvh-390px))]">
@@ -168,6 +191,18 @@ export const DetailedInfoPanel: React.FC<DetailedInfoPanelProps> = ({
       <section className="space-y-2.5">
         <h2 className="text-xs font-semibold text-amber-400">Konum ve Oyun Verileri</h2>
         <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="p-2.5 rounded-lg bg-[#12151A] border border-white/6">
+            <span className="text-gray-500 block">Başlangıç Zamanı</span>
+            <span className="font-mono-tabular text-xs sm:text-sm font-semibold text-gray-100">
+              {startedAtText}
+            </span>
+          </div>
+          <div className="p-2.5 rounded-lg bg-[#12151A] border border-white/6">
+            <span className="text-gray-500 block">Oynama Süresi</span>
+            <span className="font-mono-tabular text-xs sm:text-sm font-semibold text-gray-100">
+              {elapsedDurationText}
+            </span>
+          </div>
           <div className="p-2.5 rounded-lg bg-[#12151A] border border-white/6">
             <span className="text-gray-500 block">Toplam Yarı-Hamle</span>
             <span className="font-mono-tabular text-sm font-semibold text-gray-100">{moveCount}</span>
