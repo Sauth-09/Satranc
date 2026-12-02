@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import {
   ChevronRight,
+  ExternalLink,
   Gamepad2,
+  Layers,
   Plus,
   RefreshCw,
   Share2,
   SlidersHorizontal,
   User,
   Users,
+  X,
 } from 'lucide-react';
 import { PlayerStatsSummary } from '../types/localGames';
 import { UnifiedGameCardItem } from '../utils/localGamesStorage';
@@ -46,6 +49,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const myTurnCount = activeGames.filter((g) => g.isMyTurn).length;
   const [reloadingApp, setReloadingApp] = useState(false);
   const [reloadNotice, setReloadNotice] = useState<string | null>(null);
+  const [otherGamesOpen, setOtherGamesOpen] = useState(false);
 
   const handleReloadApp = async () => {
     if (reloadingApp) return;
@@ -232,12 +236,81 @@ export const HomeView: React.FC<HomeViewProps> = ({
             />
             <span>{reloadingApp ? 'Yenileniyor...' : 'Uygulamayı Yenile'}</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setOtherGamesOpen(true)}
+            className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/8 text-xs font-medium text-gray-100 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>Diğer Oyunlar</span>
+          </button>
         </div>
 
         {reloadNotice && (
           <p className="text-[11px] text-amber-300/90 text-center">{reloadNotice}</p>
         )}
       </div>
+
+      {/* Other Games Modal */}
+      {otherGamesOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setOtherGamesOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="other-games-modal-title"
+            className="w-full max-w-md bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10">
+              <h2
+                id="other-games-modal-title"
+                className="font-display text-lg font-semibold text-gray-100"
+              >
+                Diğer Oyunlar
+              </h2>
+              <button
+                type="button"
+                onClick={() => setOtherGamesOpen(false)}
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-100 hover:bg-white/5 transition-colors cursor-pointer"
+                aria-label="Kapat"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-6 space-y-4">
+              <div className="p-4 rounded-xl bg-[#12151A] border border-white/8 space-y-3.5">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-11 h-11 rounded-lg bg-[#1C2129] border border-white/8 flex items-center justify-center shrink-0">
+                    <Layers className="w-5 h-5 text-amber-400" />
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="text-base font-semibold text-gray-100">UNO</h3>
+                    <p className="text-xs text-gray-400 leading-relaxed">
+                      Online çok oyunculu kart oyunu. Satranç&apos;ta kullandığınız aynı hesap
+                      bilgilerinizi burada da kullanabilirsiniz.
+                    </p>
+                  </div>
+                </div>
+
+                <a
+                  href="https://sauth-09.github.io/UNO/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[44px] w-full px-4 py-2.5 inline-flex items-center justify-center gap-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors"
+                >
+                  <span>UNO&apos;yu Aç</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
