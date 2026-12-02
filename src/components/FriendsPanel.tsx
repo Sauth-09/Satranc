@@ -10,8 +10,10 @@ import {
   sendFriendRequestByCode,
 } from '../services/onlineService';
 import { FriendEntry } from '../types/online';
+import { AuthPanel } from './AuthPanel';
 
 interface FriendsPanelProps {
+  guestName?: string;
   onInviteFriend: (friend: FriendEntry) => void;
   onJoinedGame: (gameId: string) => void;
   onAfterNavigate?: () => void;
@@ -26,6 +28,7 @@ const TIME_LABELS: Record<string, string> = {
 };
 
 export const FriendsPanel: React.FC<FriendsPanelProps> = ({
+  guestName,
   onInviteFriend,
   onJoinedGame,
   onAfterNavigate,
@@ -34,16 +37,12 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
   const {
     user,
     profile,
-    signingIn,
-    authError,
     friends,
     incomingRequests,
     outgoingRequests,
     incomingInvites,
     isFriendOnline,
-    signInWithGoogle,
     signOutUser,
-    clearAuthError,
   } = useAuth();
 
   const [codeInput, setCodeInput] = useState('');
@@ -81,39 +80,12 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
 
   if (!user || !profile) {
     return (
-      <div className="space-y-4 py-2">
-        <div className="space-y-2">
-          <h3 className="text-base font-semibold text-gray-100">
-            Arkadaşlık ve Online Oyun İçin Giriş Yapın
-          </h3>
-          <p className="text-sm text-gray-400 leading-relaxed">
-            Google hesabınızla giriş yaptığınızda size özel 6 haneli bir arkadaş kodu oluşur.
-            Bu kodu paylaşarak arkadaşlarınızı ekleyebilir, çevrimiçi durumlarını görüp tek
-            dokunuşla maça davet edebilirsiniz.
-          </p>
-        </div>
-
-        {authError && (
-          <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-red-200 flex items-center justify-between gap-2">
-            <span>{authError}</span>
-            <button
-              type="button"
-              onClick={clearAuthError}
-              className="text-red-300 hover:text-white shrink-0 cursor-pointer"
-            >
-              Kapat
-            </button>
-          </div>
-        )}
-
-        <button
-          type="button"
-          disabled={signingIn}
-          onClick={() => void signInWithGoogle()}
-          className="min-h-[48px] w-full px-5 py-2.5 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
-        >
-          {signingIn ? 'Giriş Yapılıyor...' : 'Google ile Giriş Yap'}
-        </button>
+      <div className="py-1">
+        <AuthPanel
+          title="Arkadaşlık ve Online Oyun İçin Başlayın"
+          subtitle="Bilgi paylaşmadan takma adla misafir olarak, e-posta ile ya da Google hesabınızla hemen 6 haneli arkadaş kodu alabilirsiniz."
+          defaultGuestName={guestName}
+        />
       </div>
     );
   }

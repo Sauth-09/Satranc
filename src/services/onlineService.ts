@@ -49,13 +49,13 @@ export function parseTimeControlMs(tc: TimeControlOption): { initialMs: number; 
   return { initialMs: baseSec * 1000, incrementMs: incSec * 1000 };
 }
 
-export async function ensureUserProfile(user: User): Promise<PublicProfile> {
+export async function ensureUserProfile(user: User, preferredName?: string): Promise<PublicProfile> {
   const uid = user.uid;
   const userPath = `users/${uid}`;
   const publicPath = `publicProfiles/${uid}`;
-  const displayName = sanitizeDisplayName(user.displayName, user.email);
+  const displayName = sanitizeDisplayName(preferredName || user.displayName, user.email);
   const photoUrl = sanitizePhotoUrl(user.photoURL);
-  const email = (user.email || `${uid}@user.local`).slice(0, 200);
+  const email = (user.email || '').trim().slice(0, 200);
 
   let existingPrivate: Record<string, unknown> | null = null;
   let existingPublic: PublicProfile | null = null;

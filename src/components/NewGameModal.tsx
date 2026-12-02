@@ -9,6 +9,7 @@ import {
   snapDifficultyPreset,
 } from '../utils/difficulty';
 import { BoardTheme } from './ChessBoard';
+import { AuthPanel } from './AuthPanel';
 
 export type GameMode = 'bot' | 'local' | 'online';
 export type ColorPreference = 'w' | 'b' | 'random';
@@ -25,6 +26,7 @@ export interface GameConfig {
 
 interface NewGameModalProps {
   open: boolean;
+  guestName?: string;
   currentConfig: GameConfig;
   initialFriend?: FriendEntry | null;
   onClose: () => void;
@@ -36,6 +38,7 @@ interface NewGameModalProps {
 
 export const NewGameModal: React.FC<NewGameModalProps> = ({
   open,
+  guestName,
   currentConfig,
   initialFriend = null,
   onClose,
@@ -44,8 +47,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   onStartLocalOrBot,
   onEnterOnlineGame,
 }) => {
-  const { user, profile, signingIn, authError, friends, isFriendOnline, signInWithGoogle } =
-    useAuth();
+  const { user, profile, friends, isFriendOnline } = useAuth();
 
   const [mode, setMode] = useState<GameMode>(currentConfig.mode);
   const [maiaElo, setMaiaElo] = useState<number>(() =>
@@ -102,7 +104,6 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
     }
 
     if (!user || !profile) {
-      await signInWithGoogle();
       return;
     }
 
@@ -164,7 +165,6 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
 
   const primaryButtonText = (() => {
     if (mode !== 'online') return 'Başlat';
-    if (!user || !profile) return signingIn ? 'Giriş Yapılıyor...' : 'Google ile Giriş Yap';
     if (submittingOnline) return 'Hazırlanıyor...';
     if (onlineTab === 'friend') return 'Davet Gönder';
     if (onlineTab === 'join') return 'Odaya Katıl';
@@ -302,15 +302,13 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
           {mode === 'online' && (
             <>
               {!user || !profile ? (
-                <div className="p-4 rounded-xl bg-[#12151A] border border-white/8 space-y-2.5">
-                  <p className="text-sm font-medium text-gray-100">
-                    Online Maç İçin Google ile Giriş Yapın
-                  </p>
-                  <p className="text-xs text-gray-400 leading-relaxed">
-                    Arkadaşlarınıza davet göndermek, oda bağlantısı paylaşmak ve canlı saatli maçlar
-                    oynamak için Google hesabınızla giriş yapmanız gerekir.
-                  </p>
-                  {authError && <p className="text-xs text-red-300">{authError}</p>}
+                <div className="p-3.5 rounded-xl bg-[#161B22] border border-white/8">
+                  <AuthPanel
+                    compact
+                    title="Online Maç İçin Başlayın"
+                    subtitle="Bilgi paylaşmadan takma adla misafir olarak ya da e-posta / Google hesabınızla hemen oda kurabilirsiniz."
+                    defaultGuestName={guestName}
+                  />
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -580,20 +578,21 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
               >
                 İptal
               </button>
-              <button
-                type="submit"
-                disabled={
-                  submittingOnline ||
-                  signingIn ||
-                  (mode === 'online' &&
-                    Boolean(user && profile) &&
-                    onlineTab === 'friend' &&
-                    sortedFriends.length === 0)
-                }
-                className="min-h-[44px] px-5 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {primaryButtonText}
-              </button>
+              {(mode !== 'online' || Boolean(user && profile)) && (
+                <button
+                  type="submit"
+                  disabled={
+                    submittingOnline ||
+                    (mode === 'online' &&
+                      Boolean(user && profile) &&
+                      onlineTab === 'friend' &&
+                      sortedFriends.length === 0)
+                  }
+                  className="min-h-[44px] px-5 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  {primaryButtonText}
+                </button>
+              )}
             </div>
           </div>
         </form>

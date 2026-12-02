@@ -147,14 +147,15 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
       {filter === 'online' && !isSignedIn && (
         <div className="p-4 rounded-xl bg-[#1C2129] border border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-xs sm:text-sm text-gray-300">
-            Online maçlarınızı görmek için Google hesabınızla giriş yapın.
+            Online maçlarınızı görmek için takma adla misafir olabilir veya hesabınıza giriş
+            yapabilirsiniz.
           </p>
           <button
             type="button"
             onClick={onSignIn}
             className="min-h-[40px] px-4 py-2 text-xs font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Google ile Giriş Yap
+            Giriş Yap / Başla
           </button>
         </div>
       )}

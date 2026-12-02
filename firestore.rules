@@ -21,10 +21,6 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
@@ -43,7 +39,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['uid', 'email', 'friendCode', 'createdAt', 'updatedAt'])
         && isValidId(data.uid)
         && data.uid == request.auth.uid
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.email is string && (data.email.size() == 0 || (data.email.size() >= 3 && data.email.size() <= 200))
         && isValidFriendCode(data.friendCode)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -185,13 +181,13 @@ service cloud.firestore {
       allow get: if isValidId(uid) && isOwner(uid);
       allow list: if false;
       allow create: if isValidId(uid)
-        && isVerifiedUser()
+        && isSignedIn()
         && isOwner(uid)
         && isValidUserPrivate(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(uid)
-        && isVerifiedUser()
+        && isSignedIn()
         && isOwner(uid)
         && isValidUserPrivate(incoming())
         && incoming().uid == existing().uid
@@ -210,7 +206,7 @@ service cloud.firestore {
         allow list: if isOwner(uid);
         allow create: if isValidId(uid)
           && isValidId(friendUid)
-          && isVerifiedUser()
+          && isSignedIn()
           && uid != friendUid
           && isValidFriendEntry(incoming())
           && incoming().friendUid == friendUid
@@ -240,7 +236,7 @@ service cloud.firestore {
           );
         allow update: if isValidId(uid)
           && isValidId(friendUid)
-          && isVerifiedUser()
+          && isSignedIn()
           && isOwner(uid)
           && isValidFriendEntry(incoming())
           && incoming().friendUid == existing().friendUid
@@ -251,7 +247,7 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']);
         allow delete: if isValidId(uid)
           && isValidId(friendUid)
-          && isVerifiedUser()
+          && isSignedIn()
           && (request.auth.uid == uid || request.auth.uid == friendUid);
       }
     }
@@ -261,13 +257,13 @@ service cloud.firestore {
       allow get: if isValidId(uid) && isSignedIn();
       allow list: if false;
       allow create: if isValidId(uid)
-        && isVerifiedUser()
+        && isSignedIn()
         && isOwner(uid)
         && isValidPublicProfile(incoming())
         && incoming().lastSeenAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(uid)
-        && isVerifiedUser()
+        && isSignedIn()
         && isOwner(uid)
         && isValidPublicProfile(incoming())
         && incoming().uid == existing().uid
@@ -283,12 +279,12 @@ service cloud.firestore {
       allow get: if isValidFriendCode(code) && isSignedIn();
       allow list: if false;
       allow create: if isValidFriendCode(code)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidFriendCodeLookup(incoming())
         && incoming().code == code
         && incoming().createdAt == request.time;
       allow update: if isValidFriendCode(code)
-        && isVerifiedUser()
+        && isSignedIn()
         && existing().uid == request.auth.uid
         && isValidFriendCodeLookup(incoming())
         && incoming().code == existing().code
@@ -306,7 +302,7 @@ service cloud.firestore {
       allow list: if isSignedIn()
         && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
       allow create: if isValidId(requestId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidFriendRequest(incoming())
         && incoming().fromUid == request.auth.uid
         && incoming().toUid != request.auth.uid
@@ -315,7 +311,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/publicProfiles/$(incoming().toUid));
       allow update: if isValidId(requestId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidFriendRequest(incoming())
         && existing().status == 'pending'
         && existing().toUid == request.auth.uid
@@ -331,7 +327,7 @@ service cloud.firestore {
         && incoming().status in ['accepted', 'declined']
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
       allow delete: if isValidId(requestId)
-        && isVerifiedUser()
+        && isSignedIn()
         && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
     }
 
@@ -343,7 +339,7 @@ service cloud.firestore {
       allow list: if isSignedIn()
         && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
       allow create: if isValidId(inviteId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidGameInvite(incoming())
         && incoming().fromUid == request.auth.uid
         && incoming().toUid != request.auth.uid
@@ -353,7 +349,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/users/$(request.auth.uid)/friends/$(incoming().toUid))
         && existsAfter(/databases/$(database)/documents/games/$(incoming().gameId));
       allow update: if isValidId(inviteId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidGameInvite(incoming())
         && existing().status == 'pending'
         && incoming().fromUid == existing().fromUid
@@ -372,7 +368,7 @@ service cloud.firestore {
           (request.auth.uid == existing().fromUid && incoming().status == 'cancelled')
         );
       allow delete: if isValidId(inviteId)
-        && isVerifiedUser()
+        && isSignedIn()
         && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
     }
 
@@ -386,7 +382,7 @@ service cloud.firestore {
           || resource.data.hostUid == request.auth.uid
         );
       allow create: if isValidId(gameId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidOnlineGame(incoming())
         && incoming().hostUid == request.auth.uid
         && (
@@ -407,7 +403,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
 
       allow update: if isValidId(gameId)
-        && isVerifiedUser()
+        && isSignedIn()
         && isValidOnlineGame(incoming())
         && incoming().hostUid == existing().hostUid
         && incoming().invitedUid == existing().invitedUid
@@ -545,7 +541,7 @@ service cloud.firestore {
           && (resource.data.whiteUid == request.auth.uid || resource.data.blackUid == request.auth.uid);
         allow create: if isValidId(gameId)
           && isValidId(messageId)
-          && isVerifiedUser()
+          && isSignedIn()
           && isValidGameMessage(incoming())
           && incoming().createdAt == request.time
           && exists(/databases/$(database)/documents/games/$(gameId))

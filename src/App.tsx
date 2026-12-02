@@ -35,6 +35,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { FullscreenButton } from './components/FullscreenButton';
 import { FriendsModal } from './components/FriendsModal';
 import { FriendsPanel } from './components/FriendsPanel';
+import { AuthModal } from './components/AuthPanel';
 import { HomeView } from './components/HomeView';
 import { MyGamesView } from './components/MyGamesView';
 import { ProfileView } from './components/ProfileView';
@@ -199,13 +200,11 @@ export function App() {
     user,
     profile,
     authReady,
-    signingIn,
     friends,
     incomingRequests,
     incomingInvites,
     myOnlineGames,
     isFriendOnline,
-    signInWithGoogle,
   } = useAuth();
 
   const [screen, setScreen] = useState<AppScreen>(() => (hasAutostartInUrl() ? 'play' : 'home'));
@@ -251,6 +250,7 @@ export function App() {
   const [newGameOpen, setNewGameOpen] = useState<boolean>(false);
   const [inviteFriendTarget, setInviteFriendTarget] = useState<FriendEntry | null>(null);
   const [friendsOpen, setFriendsOpen] = useState<boolean>(false);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [infoTopic, setInfoTopic] = useState<InfoTopic>(null);
 
@@ -1822,17 +1822,17 @@ export function App() {
                 Online Maça Davet Edildiniz (Oda: {pendingRoomCode})
               </p>
               <p className="text-xs text-gray-400 mt-0.5">
-                Odaya katılıp hamle yapabilmek için Google hesabınızla giriş yapın.
+                Odaya katılıp hamle yapabilmek için takma adla misafir olarak, e-posta ile veya
+                Google ile giriş yapın.
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                disabled={signingIn}
-                onClick={() => void signInWithGoogle()}
+                onClick={() => setAuthModalOpen(true)}
                 className="min-h-[44px] px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors cursor-pointer"
               >
-                {signingIn ? 'Giriş Yapılıyor...' : 'Google ile Giriş Yap'}
+                Giriş Yap / Katıl
               </button>
               <button
                 type="button"
@@ -1895,7 +1895,7 @@ export function App() {
             onReviewOnlineGame={(game) => enterOnlineGame(game.id, game.timeControl)}
             onDeleteLocalGame={handleDeleteLocalGame}
             onCancelOnlineRoom={handleCancelOnlineRoom}
-            onSignIn={() => void signInWithGoogle()}
+            onSignIn={() => setAuthModalOpen(true)}
           />
         )}
 
@@ -1912,6 +1912,7 @@ export function App() {
             </div>
             <div className="p-4 sm:p-5 rounded-2xl bg-[#1C2129] border border-white/10">
               <FriendsPanel
+                guestName={guestName}
                 onInviteFriend={(friend) => {
                   setInviteFriendTarget(friend);
                   setNewGameOpen(true);
@@ -2520,6 +2521,7 @@ export function App() {
 
       <NewGameModal
         open={newGameOpen}
+        guestName={guestName}
         currentConfig={config}
         initialFriend={inviteFriendTarget}
         onClose={() => {
@@ -2534,6 +2536,7 @@ export function App() {
 
       <FriendsModal
         open={friendsOpen}
+        guestName={guestName}
         onClose={() => setFriendsOpen(false)}
         onInviteFriend={(friend) => {
           setInviteFriendTarget(friend);
@@ -2546,6 +2549,12 @@ export function App() {
               .catch(() => {});
           }
         }}
+      />
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        defaultGuestName={guestName}
       />
 
       <SettingsModal

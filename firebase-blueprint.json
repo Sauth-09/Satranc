@@ -2,7 +2,7 @@
   "entities": {
     "UserPrivate": {
       "title": "UserPrivate",
-      "description": "Private user account record containing PII such as verified email and assigned friend code.",
+      "description": "Private user account record containing optional email (empty for anonymous guest sessions) and assigned friend code.",
       "type": "object",
       "properties": {
         "uid": {
@@ -13,8 +13,7 @@
         },
         "email": {
           "type": "string",
-          "format": "email",
-          "minLength": 3,
+          "minLength": 0,
           "maxLength": 200
         },
         "friendCode": {
@@ -462,7 +461,7 @@
   "firestore": {
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/UserPrivate" },
-      "description": "Private user record storing verified email and assigned friend code."
+      "description": "Private user record storing optional email and assigned friend code."
     },
     "/publicProfiles/{uid}": {
       "schema": { "$ref": "#/entities/PublicProfile" },

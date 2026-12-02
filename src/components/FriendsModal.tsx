@@ -5,6 +5,7 @@ import { FriendsPanel } from './FriendsPanel';
 
 interface FriendsModalProps {
   open: boolean;
+  guestName?: string;
   onClose: () => void;
   onInviteFriend: (friend: FriendEntry) => void;
   onJoinedGame: (gameId: string) => void;
@@ -12,6 +13,7 @@ interface FriendsModalProps {
 
 export const FriendsModal: React.FC<FriendsModalProps> = ({
   open,
+  guestName,
   onClose,
   onInviteFriend,
   onJoinedGame,
@@ -45,6 +47,7 @@ export const FriendsModal: React.FC<FriendsModalProps> = ({
 
         <div className="p-4 sm:p-6 overflow-y-auto">
           <FriendsPanel
+            guestName={guestName}
             onInviteFriend={onInviteFriend}
             onJoinedGame={onJoinedGame}
             onAfterNavigate={onClose}
