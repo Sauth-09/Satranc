@@ -224,3 +224,74 @@ export function selectBotMove(fen: string, difficulty: BotDifficulty): Move | nu
 export function getBestHint(fen: string): Move | null {
   return selectBotMove(fen, 'hard');
 }
+
+export interface FallbackCandidate {
+  uci: string;
+  san: string;
+  probability: number;
+  wdl: { win: number; draw: number; loss: number };
+  winProbability: number;
+}
+
+export interface FallbackAnalysisResult {
+  bestMove: Move;
+  wdl: { win: number; draw: number; loss: number };
+  winProbability: number;
+  candidates: FallbackCandidate[];
+}
+
+function cpToWdl(cpFromSideToMove: number): { win: number; draw: number; loss: number } {
+  const clamped = Math.max(-1500, Math.min(1500, cpFromSideToMove));
+  const rawWin = 1 / (1 + Math.exp(-clamped / 180));
+  const rawLoss = 1 - rawWin;
+  const draw = 0.28 * Math.exp(-(clamped * clamped) / (320 * 320));
+  const remain = 1 - draw;
+  const win = Math.max(0, Math.min(1, rawWin * remain));
+  const loss = Math.max(0, Math.min(1, rawLoss * remain));
+  return { win, draw, loss };
+}
+
+export function analyzePositionFallback(fen: string, topK = 5): FallbackAnalysisResult | null {
+  const chess = new Chess(fen);
+  const moves = orderMoves(chess.moves({ verbose: true }));
+  if (moves.length === 0) return null;
+
+  const isWhiteTurn = chess.turn() === 'w';
+  const depth = moves.length > 35 ? 1 : 2;
+
+  const evaluated = moves.map((move) => {
+    chess.move(move);
+    const whiteEval = minimax(chess, depth, -Infinity, Infinity, !isWhiteTurn);
+    chess.undo();
+    const cpForMover = isWhiteTurn ? whiteEval : -whiteEval;
+    const wdl = cpToWdl(cpForMover);
+    return {
+      move,
+      cpForMover,
+      wdl,
+      winProbability: wdl.win + wdl.draw * 0.5,
+    };
+  });
+
+  evaluated.sort((a, b) => b.cpForMover - a.cpForMover);
+  const top = evaluated.slice(0, Math.max(1, topK));
+
+  const bestCp = top[0].cpForMover;
+  const expWeights = top.map((item) => Math.exp(Math.max(-10, (item.cpForMover - bestCp) / 90)));
+  const weightSum = expWeights.reduce((acc, w) => acc + w, 0) || 1;
+
+  const candidates: FallbackCandidate[] = top.map((item, idx) => ({
+    uci: `${item.move.from}${item.move.to}${item.move.promotion ?? ''}`,
+    san: item.move.san,
+    probability: expWeights[idx] / weightSum,
+    wdl: item.wdl,
+    winProbability: item.winProbability,
+  }));
+
+  return {
+    bestMove: top[0].move,
+    wdl: top[0].wdl,
+    winProbability: top[0].winProbability,
+    candidates,
+  };
+}

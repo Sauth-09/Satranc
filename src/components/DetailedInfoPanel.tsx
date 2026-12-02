@@ -44,8 +44,17 @@ export const DetailedInfoPanel: React.FC<DetailedInfoPanelProps> = ({
   const [analyzing, setAnalyzing] = useState(false);
   const [manualWdl, setManualWdl] = useState<MoveWdl | null>(null);
   const [manualCandidates, setManualCandidates] = useState<EnrichedCandidate[] | null>(null);
+  const [manualEngineSource, setManualEngineSource] = useState<'maia3' | 'fallback' | null>(null);
+  const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<'fen' | 'pgn' | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    setManualWdl(null);
+    setManualCandidates(null);
+    setManualEngineSource(null);
+    setAnalyzeError(null);
+  }, [fen]);
 
   useEffect(() => {
     if (isGameOver || startedAtMs === null) return;
@@ -71,10 +80,12 @@ export const DetailedInfoPanel: React.FC<DetailedInfoPanelProps> = ({
 
   const activeWdl = manualWdl ?? lastWdl;
   const activeCandidates = manualCandidates ?? lastCandidates;
+  const activeSource = manualEngineSource ?? lastEngineSource;
 
   const handleAnalyzeNow = async () => {
-    if (chess.isGameOver()) return;
+    if (analyzing || chess.isGameOver()) return;
     setAnalyzing(true);
+    setAnalyzeError(null);
     try {
       const res = await maiaEngine.predictMove({
         fen,
@@ -83,10 +94,15 @@ export const DetailedInfoPanel: React.FC<DetailedInfoPanelProps> = ({
         temperature: 0,
         topK: 5,
       });
-      if (res) {
+      if (res && (res.wdl || res.candidates.length > 0)) {
         setManualWdl(res.wdl);
         setManualCandidates(res.candidates);
+        setManualEngineSource(res.engineSource);
+      } else {
+        setAnalyzeError('Bu konum için analiz sonucu üretilemedi.');
       }
+    } catch {
+      setAnalyzeError('Konum analizi sırasında bir hata oluştu.');
     } finally {
       setAnalyzing(false);
     }
@@ -119,14 +135,20 @@ export const DetailedInfoPanel: React.FC<DetailedInfoPanelProps> = ({
           <h2 className="text-xs font-semibold text-amber-400">Konum Değerlendirmesi</h2>
           <button
             type="button"
-            onClick={handleAnalyzeNow}
+            onClick={() => void handleAnalyzeNow()}
             disabled={analyzing || chess.isGameOver()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-40 rounded-md transition-colors cursor-pointer"
+            className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 active:bg-amber-300 disabled:opacity-40 rounded-md transition-colors cursor-pointer touch-manipulation shrink-0"
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>{analyzing ? 'Analiz ediliyor...' : 'Konumu Analiz Et'}</span>
           </button>
         </div>
+
+        {analyzeError && (
+          <p className="text-xs text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2">
+            {analyzeError}
+          </p>
+        )}
 
         {activeWdl && winPct !== null && drawPct !== null && lossPct !== null ? (
           <div className="space-y-2 p-3 rounded-lg bg-[#12151A] border border-white/6">
@@ -141,7 +163,8 @@ export const DetailedInfoPanel: React.FC<DetailedInfoPanelProps> = ({
               <div className="bg-rose-500 h-full" style={{ width: `${lossPct}%` }} />
             </div>
             <p className="text-[11px] text-gray-500">
-              Sıradaki taraf ({fenParts.turn}) açısından olası sonuç dağılımı.
+              Sıradaki taraf ({fenParts.turn}) açısından olası sonuç dağılımı
+              {activeSource ? ` · ${activeSource === 'maia3' ? 'Maia-3' : 'Minimax'}` : ''}.
             </p>
           </div>
         ) : (

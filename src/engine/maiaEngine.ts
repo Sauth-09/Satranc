@@ -1,6 +1,6 @@
 import { Chess, PieceSymbol, Square } from 'chess.js';
 import { Maia3, MoveCandidate, MoveWdl } from 'maia3-js/web';
-import { BotDifficulty, selectBotMove } from './chessBot';
+import { analyzePositionFallback, BotDifficulty, selectBotMove } from './chessBot';
 
 export type MaiaLoadState = 'idle' | 'loading' | 'ready' | 'fallback';
 
@@ -146,17 +146,35 @@ class MaiaEngineManager {
     const ready = await this.ensureLoaded();
 
     if (ready && this.instance) {
+      let result = null;
       try {
-        const recentMoves = priorMoves.slice(-16);
-        const result = await this.instance.predict({
+        result = await this.instance.predict({
           fen,
-          priorMoves: recentMoves.length > 0 ? recentMoves : undefined,
+          priorMoves: priorMoves.length > 0 ? priorMoves : undefined,
           selfElo: elo,
           oppoElo: elo,
           temperature,
           topK,
         });
+      } catch (err) {
+        if (priorMoves.length > 0) {
+          try {
+            result = await this.instance.predict({
+              fen,
+              selfElo: elo,
+              oppoElo: elo,
+              temperature,
+              topK,
+            });
+          } catch (retryErr) {
+            console.warn('[Maia-3] Tahmin sırasında hata, yedek motor kullanılıyor:', retryErr);
+          }
+        } else {
+          console.warn('[Maia-3] Tahmin sırasında hata, yedek motor kullanılıyor:', err);
+        }
+      }
 
+      if (result) {
         const parsed = parseUciMove(result.bestMove);
         const checkChess = new Chess(fen);
         const valid = checkChess.moves({ verbose: true }).some(
@@ -177,20 +195,24 @@ class MaiaEngineManager {
             engineSource: 'maia3',
           };
         }
-      } catch (err) {
-        console.warn('[Maia-3] Tahmin sırasında hata, yedek motor kullanılıyor:', err);
       }
     }
 
-    const fallback = selectBotMove(fen, mapEloToFallbackDifficulty(elo));
-    if (!fallback) return null;
+    const analysis = analyzePositionFallback(fen, topK);
+    const chosenMove =
+      temperature === 0
+        ? (analysis?.bestMove ?? null)
+        : selectBotMove(fen, mapEloToFallbackDifficulty(elo));
+    const move = chosenMove ?? analysis?.bestMove ?? null;
+    if (!move) return null;
+
     return {
-      from: fallback.from,
-      to: fallback.to,
-      promotion: fallback.promotion,
-      wdl: null,
-      winProbability: null,
-      candidates: [],
+      from: move.from,
+      to: move.to,
+      promotion: move.promotion,
+      wdl: analysis?.wdl ?? null,
+      winProbability: analysis?.winProbability ?? null,
+      candidates: analysis?.candidates ?? [],
       engineSource: 'fallback',
     };
   }

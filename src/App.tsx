@@ -243,6 +243,7 @@ export function App() {
 
   const [lastWdl, setLastWdl] = useState<MoveWdl | null>(null);
   const [lastCandidates, setLastCandidates] = useState<EnrichedCandidate[]>([]);
+  const [lastAnalysisFen, setLastAnalysisFen] = useState<string | null>(null);
   const [lastEngineSource, setLastEngineSource] = useState<'maia3' | 'fallback' | null>(null);
   const [winChance, setWinChance] = useState<number | null>(null);
 
@@ -697,6 +698,7 @@ export function App() {
       setBotThinking(false);
       setLastWdl(null);
       setLastCandidates([]);
+      setLastAnalysisFen(null);
       setWinChance(null);
       const initClock = tc ? tc.initialMs : 0;
       whiteTimeMsRef.current = initClock;
@@ -748,6 +750,7 @@ export function App() {
       setBotThinking(false);
       setLastWdl(null);
       setLastCandidates([]);
+      setLastAnalysisFen(null);
       setWinChance(null);
       whiteTimeMsRef.current = slot.whiteTimeMs;
       blackTimeMsRef.current = slot.blackTimeMs;
@@ -857,6 +860,9 @@ export function App() {
       setHistory((prev) => [...prev, nextRecord]);
       setLastLocalMoveAtMs(moveNow);
       setHintMove(null);
+      setLastWdl(null);
+      setLastCandidates([]);
+      setLastAnalysisFen(null);
 
       if (config.mode === 'local' && settings.autoFlipLocal && !nextChess.isGameOver()) {
         setFlipped(nextChess.turn() === 'b');
@@ -920,8 +926,6 @@ export function App() {
       setBotThinking(false);
 
       if (prediction) {
-        setLastWdl(prediction.wdl);
-        setLastCandidates(prediction.candidates);
         setLastEngineSource(prediction.engineSource);
         if (prediction.winProbability !== null) {
           setWinChance(Math.round((1 - prediction.winProbability) * 100));
@@ -1068,6 +1072,7 @@ export function App() {
       setHintMove({ from: best.from, to: best.to });
       setLastWdl(best.wdl);
       setLastCandidates(best.candidates);
+      setLastAnalysisFen(fen);
       setLastEngineSource(best.engineSource);
     }
   };
@@ -2334,13 +2339,24 @@ export function App() {
               <DetailedInfoPanel
                 fen={displayedFen}
                 pgnText={pgnText}
-                priorMoves={effectiveHistory.map((m) => m.uci)}
-                moveCount={effectiveHistory.length}
+                priorMoves={(reviewIndex === null
+                  ? effectiveHistory
+                  : reviewIndex === -1
+                    ? []
+                    : effectiveHistory.slice(0, reviewIndex + 1)
+                ).map((m) => m.uci)}
+                moveCount={
+                  reviewIndex === null
+                    ? effectiveHistory.length
+                    : reviewIndex === -1
+                      ? 0
+                      : reviewIndex + 1
+                }
                 maiaElo={config.maiaElo}
                 maiaState={maiaState}
                 maiaProgress={maiaProgress}
-                lastWdl={lastWdl}
-                lastCandidates={lastCandidates}
+                lastWdl={lastAnalysisFen === displayedFen ? lastWdl : null}
+                lastCandidates={lastAnalysisFen === displayedFen ? lastCandidates : []}
                 lastEngineSource={lastEngineSource}
                 startedAtMs={gameStartedAtMs}
                 endedAtMs={gameEndedAtMs}
