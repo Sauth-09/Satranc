@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Anchor,
   ChevronRight,
   ExternalLink,
   Gamepad2,
@@ -262,10 +263,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             role="dialog"
             aria-modal="true"
             aria-labelledby="other-games-modal-title"
-            className="w-full max-w-md bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden flex flex-col"
+            className="w-full max-w-md bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[90dvh]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10">
+            <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 shrink-0">
               <h2
                 id="other-games-modal-title"
                 className="font-display text-lg font-semibold text-gray-100"
@@ -282,7 +283,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </button>
             </div>
 
-            <div className="p-4 sm:p-6 space-y-4">
+            <div className="p-4 sm:p-6 space-y-3.5 overflow-y-auto">
               <div className="p-4 rounded-xl bg-[#12151A] border border-white/8 space-y-3.5">
                 <div className="flex items-start gap-3.5">
                   <div className="w-11 h-11 rounded-lg bg-[#1C2129] border border-white/8 flex items-center justify-center shrink-0">
@@ -304,6 +305,31 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   className="min-h-[44px] w-full px-4 py-2.5 inline-flex items-center justify-center gap-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors"
                 >
                   <span>UNO&apos;yu Aç</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#12151A] border border-white/8 space-y-3.5">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-11 h-11 rounded-lg bg-[#1C2129] border border-white/8 flex items-center justify-center shrink-0">
+                    <Anchor className="w-5 h-5 text-amber-400" />
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <h3 className="text-base font-semibold text-gray-100">Amiral Battı</h3>
+                    <p className="text-xs text-gray-400 leading-relaxed">
+                      Klasik deniz savaşı oyunu. Filolarını yerleştir, rakibinin gemilerini tahmin
+                      edip batır.
+                    </p>
+                  </div>
+                </div>
+
+                <a
+                  href="https://sauth-09.github.io/Amiral-Batti/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[44px] w-full px-4 py-2.5 inline-flex items-center justify-center gap-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors"
+                >
+                  <span>Amiral Battı&apos;yı Aç</span>
                   <ExternalLink className="w-4 h-4" />
                 </a>
               </div>
