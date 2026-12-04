@@ -2278,13 +2278,13 @@ export function App() {
                   })}
                 </div>
 
-                <div className="px-4 py-2.5 border-t border-white/8 bg-[#171B22] flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1">
+                <div className="px-4 py-2.5 border-t border-white/8 bg-[#171B22] flex items-center justify-center">
+                  <div className="flex items-center gap-2 sm:gap-3">
                     <button
                       type="button"
                       disabled={effectiveHistory.length === 0 || reviewIndex === -1}
                       onClick={() => setReviewIndex(-1)}
-                      className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                      className="min-w-[42px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
                       aria-label="İlk konum"
                     >
                       <ChevronFirst className="w-4 h-4" />
@@ -2301,7 +2301,7 @@ export function App() {
                           setReviewIndex(reviewIndex <= 0 ? -1 : reviewIndex - 1);
                         }
                       }}
-                      className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                      className="min-w-[42px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
                       aria-label="Önceki hamle"
                     >
                       <ChevronLeft className="w-4 h-4" />
@@ -2317,7 +2317,7 @@ export function App() {
                           setReviewIndex(reviewIndex + 1);
                         }
                       }}
-                      className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                      className="min-w-[42px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
                       aria-label="Sonraki hamle"
                     >
                       <ChevronRight className="w-4 h-4" />
@@ -2326,20 +2326,12 @@ export function App() {
                       type="button"
                       disabled={reviewIndex === null}
                       onClick={() => setReviewIndex(null)}
-                      className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                      className="min-w-[42px] min-h-[40px] flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/5 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
                       aria-label="Son hamle"
                     >
                       <ChevronLast className="w-4 h-4" />
                     </button>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setSettingsOpen(true)}
-                    className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-gray-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-md transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    Ayarlar
-                  </button>
                 </div>
               </>
             ) : (
