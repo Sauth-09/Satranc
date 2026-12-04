@@ -530,6 +530,22 @@ export function App() {
         : 'PLAYING'
       : status;
 
+  const resolveOnlineSeatName = useCallback(
+    (c: Color): string => {
+      if (!onlineGame) return c === 'w' ? 'Beyaz' : 'Siyah';
+      const uid = c === 'w' ? onlineGame.whiteUid : onlineGame.blackUid;
+      const fallback = c === 'w' ? onlineGame.whiteName : onlineGame.blackName;
+      if (uid && uid === profile?.uid && profile.displayName?.trim()) {
+        return profile.displayName.trim();
+      }
+      if (uid && uid === opponentProfile?.uid && opponentProfile.displayName?.trim()) {
+        return opponentProfile.displayName.trim();
+      }
+      return fallback;
+    },
+    [onlineGame, opponentProfile, profile],
+  );
+
   const effectiveResult: GameResult | null = useMemo(() => {
     if (config.mode !== 'online') return result;
     if (!onlineGame || onlineGame.status !== 'finished') return null;
@@ -539,14 +555,14 @@ export function App() {
     if (onlineGame.winner === 'w') {
       return {
         winner: 'w',
-        title: `${onlineGame.whiteName || 'Beyaz'} Kazandı`,
+        title: `${resolveOnlineSeatName('w') || 'Beyaz'} Kazandı`,
         reason: onlineGame.endReason || 'Oyun Bitti',
       };
     }
     if (onlineGame.winner === 'b') {
       return {
         winner: 'b',
-        title: `${onlineGame.blackName || 'Siyah'} Kazandı`,
+        title: `${resolveOnlineSeatName('b') || 'Siyah'} Kazandı`,
         reason: onlineGame.endReason || 'Oyun Bitti',
       };
     }
@@ -555,7 +571,7 @@ export function App() {
       title: 'Oda İptal Edildi',
       reason: onlineGame.endReason || 'Oda kapatıldı',
     };
-  }, [config.mode, onlineGame, result]);
+  }, [config.mode, onlineGame, resolveOnlineSeatName, result]);
 
   const liveChess = useMemo(() => new Chess(effectiveFen), [effectiveFen]);
   const liveTurn = liveChess.turn();
@@ -1182,18 +1198,10 @@ export function App() {
   const getPlayerLabel = (c: Color) => {
     if (config.mode === 'online') {
       if (!onlineGame) return c === 'w' ? 'Beyaz' : 'Siyah';
-      if (c === 'w') {
-        return onlineGame.whiteName
-          ? onlineGame.whiteUid === profile?.uid
-            ? `${onlineGame.whiteName} (Sen)`
-            : onlineGame.whiteName
-          : 'Rakip bekleniyor...';
-      }
-      return onlineGame.blackName
-        ? onlineGame.blackUid === profile?.uid
-          ? `${onlineGame.blackName} (Sen)`
-          : onlineGame.blackName
-        : 'Rakip bekleniyor...';
+      const seatUid = c === 'w' ? onlineGame.whiteUid : onlineGame.blackUid;
+      const seatName = resolveOnlineSeatName(c);
+      if (!seatName) return 'Rakip bekleniyor...';
+      return seatUid === profile?.uid ? `${seatName} (Sen)` : seatName;
     }
     if (config.mode === 'local') return c === 'w' ? 'Beyaz' : 'Siyah';
     if (c === humanColor) return 'Sen';
@@ -2214,9 +2222,7 @@ export function App() {
                           label:
                             config.mode === 'bot'
                               ? 'Bilgisayar'
-                              : opponentColor === 'w'
-                                ? onlineGame?.whiteName || 'Rakip'
-                                : onlineGame?.blackName || 'Rakip',
+                              : resolveOnlineSeatName(opponentColor) || 'Rakip',
                           move:
                             opponentColor === 'w'
                               ? latestMoves.lastWhite

@@ -324,6 +324,20 @@ export async function acceptFriendRequest(
   myProfile: PublicProfile,
   req: FriendRequestDoc,
 ): Promise<void> {
+  let latestFromName = sanitizeDisplayName(req.fromName);
+  let latestFromPhoto = sanitizePhotoUrl(req.fromPhoto);
+
+  try {
+    const senderSnap = await getDoc(doc(db, 'publicProfiles', req.fromUid));
+    if (senderSnap.exists()) {
+      const senderData = senderSnap.data() as PublicProfile;
+      latestFromName = sanitizeDisplayName(senderData.displayName || req.fromName);
+      latestFromPhoto = sanitizePhotoUrl(senderData.photoUrl ?? req.fromPhoto);
+    }
+  } catch {
+    // Fallback to request snapshot if profile lookup fails
+  }
+
   const batch = writeBatch(db);
   batch.update(doc(db, 'friendRequests', req.id), {
     status: 'accepted',
@@ -331,8 +345,8 @@ export async function acceptFriendRequest(
   });
   batch.set(doc(db, 'users', myProfile.uid, 'friends', req.fromUid), {
     friendUid: req.fromUid,
-    displayName: req.fromName.slice(0, 60),
-    photoUrl: req.fromPhoto.slice(0, 500),
+    displayName: latestFromName,
+    photoUrl: latestFromPhoto,
     friendCode: req.fromCode,
     requestId: req.id,
     createdAt: serverTimestamp(),
@@ -353,6 +367,19 @@ export async function acceptFriendRequest(
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `friendRequests/${req.id}`);
   }
+}
+
+export async function syncFriendEntryProfile(
+  myUid: string,
+  friendUid: string,
+  displayName: string,
+  photoUrl: string,
+): Promise<void> {
+  await updateDoc(doc(db, 'users', myUid, 'friends', friendUid), {
+    displayName: sanitizeDisplayName(displayName),
+    photoUrl: sanitizePhotoUrl(photoUrl),
+    updatedAt: serverTimestamp(),
+  });
 }
 
 export async function declineFriendRequest(requestId: string): Promise<void> {

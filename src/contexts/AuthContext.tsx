@@ -24,7 +24,14 @@ import {
 } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
-import { ensureUserProfile, updatePresence, updateProfileDisplayName } from '../services/onlineService';
+import {
+  ensureUserProfile,
+  sanitizeDisplayName,
+  sanitizePhotoUrl,
+  syncFriendEntryProfile,
+  updatePresence,
+  updateProfileDisplayName,
+} from '../services/onlineService';
 import {
   FriendEntry,
   FriendRequestDoc,
@@ -118,24 +125,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authError, setAuthError] = useState<string | null>(null);
   const pendingDisplayNameRef = useRef<string | null>(null);
 
-  const [friends, setFriends] = useState<FriendEntry[]>([]);
+  const [rawFriends, setRawFriends] = useState<FriendEntry[]>([]);
   const [friendProfiles, setFriendProfiles] = useState<Record<string, PublicProfile>>({});
   const [incomingRequests, setIncomingRequests] = useState<FriendRequestDoc[]>([]);
   const [outgoingRequests, setOutgoingRequests] = useState<FriendRequestDoc[]>([]);
-  const [incomingInvites, setIncomingInvites] = useState<GameInviteDoc[]>([]);
-  const [myOnlineGames, setMyOnlineGames] = useState<OnlineGameDoc[]>([]);
+  const [rawIncomingInvites, setRawIncomingInvites] = useState<GameInviteDoc[]>([]);
+  const [rawOnlineGames, setRawOnlineGames] = useState<OnlineGameDoc[]>([]);
+  const syncedFriendProfileRef = useRef<Record<string, string>>({});
+  const friendProfileUnsubsRef = useRef<Map<string, () => void>>(new Map());
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       if (!nextUser) {
         setProfile(null);
-        setFriends([]);
+        setRawFriends([]);
         setFriendProfiles({});
         setIncomingRequests([]);
         setOutgoingRequests([]);
-        setIncomingInvites([]);
-        setMyOnlineGames([]);
+        setRawIncomingInvites([]);
+        setRawOnlineGames([]);
+        syncedFriendProfileRef.current = {};
         setAuthReady(true);
         return;
       }
@@ -174,7 +184,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       (snap) => {
         const list = snap.docs.map((d) => d.data() as FriendEntry);
         list.sort((a, b) => a.displayName.localeCompare(b.displayName, 'tr'));
-        setFriends(list);
+        setRawFriends(list);
       },
       (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/friends`),
     );
@@ -212,7 +222,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (!inv.createdAt) return true;
             return now - inv.createdAt.toMillis() < 15 * 60 * 1000;
           });
-        setIncomingInvites(list);
+        setRawIncomingInvites(list);
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'gameInvites'),
     );
@@ -231,7 +241,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           (b.updatedAt?.toMillis() ?? b.createdAt?.toMillis() ?? 0) -
           (a.updatedAt?.toMillis() ?? a.createdAt?.toMillis() ?? 0),
       );
-      setMyOnlineGames(list);
+      setRawOnlineGames(list);
     };
 
     const unsubWhiteGames = onSnapshot(
@@ -282,15 +292,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [user]);
 
-  // Subscribe to each accepted friend's public profile for real-time online status
+  // Subscribe incrementally to each accepted friend's public profile (avoids re-subscribing existing listeners)
   useEffect(() => {
-    if (!user || friends.length === 0) {
+    const unsubsMap = friendProfileUnsubsRef.current;
+
+    if (!user || rawFriends.length === 0) {
+      unsubsMap.forEach((unsub) => unsub());
+      unsubsMap.clear();
       setFriendProfiles({});
       return;
     }
 
-    const unsubs = friends.map((f) =>
-      onSnapshot(
+    const activeIds = new Set(rawFriends.map((f) => f.friendUid));
+
+    // Unsubscribe removed friends
+    for (const [uidKey, unsub] of unsubsMap.entries()) {
+      if (!activeIds.has(uidKey)) {
+        unsub();
+        unsubsMap.delete(uidKey);
+      }
+    }
+
+    setFriendProfiles((prev) => {
+      let changed = false;
+      const next: Record<string, PublicProfile> = {};
+      for (const [id, prof] of Object.entries(prev)) {
+        if (activeIds.has(id)) {
+          next[id] = prof;
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+
+    // Subscribe only to newly added friends
+    for (const f of rawFriends) {
+      if (unsubsMap.has(f.friendUid)) continue;
+      const unsub = onSnapshot(
         doc(db, 'publicProfiles', f.friendUid),
         (snap) => {
           if (snap.exists()) {
@@ -300,13 +339,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         (error) =>
           handleFirestoreError(error, OperationType.GET, `publicProfiles/${f.friendUid}`),
-      ),
-    );
+      );
+      unsubsMap.set(f.friendUid, unsub);
+    }
+  }, [rawFriends, user]);
 
+  // Cleanup all friend profile listeners only on unmount or user sign-out
+  useEffect(() => {
+    const unsubsMap = friendProfileUnsubsRef.current;
     return () => {
-      unsubs.forEach((u) => u());
+      unsubsMap.forEach((unsub) => unsub());
+      unsubsMap.clear();
     };
-  }, [friends, user]);
+  }, [user]);
+
+  // Keep persisted users/{uid}/friends/{friendUid} docs synced with friends' latest public displayName/photoUrl
+  useEffect(() => {
+    if (!user || rawFriends.length === 0) return;
+
+    for (const f of rawFriends) {
+      const live = friendProfiles[f.friendUid];
+      if (!live) continue;
+
+      const liveName = sanitizeDisplayName(live.displayName);
+      const livePhoto = sanitizePhotoUrl(live.photoUrl);
+      if (liveName === f.displayName && livePhoto === f.photoUrl) continue;
+
+      const syncKey = `${user.uid}:${f.friendUid}:${liveName}:${livePhoto}`;
+      if (syncedFriendProfileRef.current[f.friendUid] === syncKey) continue;
+      syncedFriendProfileRef.current[f.friendUid] = syncKey;
+
+      syncFriendEntryProfile(user.uid, f.friendUid, liveName, livePhoto).catch(() => {
+        delete syncedFriendProfileRef.current[f.friendUid];
+      });
+    }
+  }, [friendProfiles, rawFriends, user]);
 
   // Presence heartbeat every 40 seconds + visibility change handling
   useEffect(() => {
@@ -561,6 +628,58 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     },
     [profile],
   );
+
+  const friends = useMemo<FriendEntry[]>(() => {
+    return rawFriends
+      .map((f) => {
+        const live = friendProfiles[f.friendUid];
+        if (!live) return f;
+        const liveName = live.displayName?.trim()
+          ? sanitizeDisplayName(live.displayName)
+          : f.displayName;
+        const livePhoto =
+          live.photoUrl !== undefined ? sanitizePhotoUrl(live.photoUrl) : f.photoUrl;
+        if (liveName === f.displayName && livePhoto === f.photoUrl) return f;
+        return {
+          ...f,
+          displayName: liveName,
+          photoUrl: livePhoto,
+        };
+      })
+      .sort((a, b) => a.displayName.localeCompare(b.displayName, 'tr'));
+  }, [friendProfiles, rawFriends]);
+
+  const incomingInvites = useMemo<GameInviteDoc[]>(() => {
+    return rawIncomingInvites.map((inv) => {
+      const live = friendProfiles[inv.fromUid];
+      if (!live?.displayName?.trim()) return inv;
+      const liveName = sanitizeDisplayName(live.displayName);
+      return liveName === inv.fromName ? inv : { ...inv, fromName: liveName };
+    });
+  }, [friendProfiles, rawIncomingInvites]);
+
+  const myOnlineGames = useMemo<OnlineGameDoc[]>(() => {
+    return rawOnlineGames.map((g) => {
+      const nextWhiteName =
+        g.whiteUid === profile?.uid && profile.displayName?.trim()
+          ? sanitizeDisplayName(profile.displayName)
+          : friendProfiles[g.whiteUid]?.displayName?.trim()
+            ? sanitizeDisplayName(friendProfiles[g.whiteUid].displayName)
+            : g.whiteName;
+      const nextBlackName =
+        g.blackUid === profile?.uid && profile.displayName?.trim()
+          ? sanitizeDisplayName(profile.displayName)
+          : friendProfiles[g.blackUid]?.displayName?.trim()
+            ? sanitizeDisplayName(friendProfiles[g.blackUid].displayName)
+            : g.blackName;
+      if (nextWhiteName === g.whiteName && nextBlackName === g.blackName) return g;
+      return {
+        ...g,
+        whiteName: nextWhiteName,
+        blackName: nextBlackName,
+      };
+    });
+  }, [friendProfiles, profile?.displayName, profile?.uid, rawOnlineGames]);
 
   const isFriendOnline = useCallback(
     (uid: string) => isProfileOnline(friendProfiles[uid]),
