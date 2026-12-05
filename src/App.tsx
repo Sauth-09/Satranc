@@ -1881,6 +1881,13 @@ export function App() {
           <HomeView
             displayName={effectiveDisplayName}
             isSignedIn={Boolean(user && profile)}
+            canEditGlobalStats={Boolean(
+              user?.email &&
+                user.emailVerified &&
+                ['sadullaherkut@gmail.com', 'erkutsadullah@gmail.com'].includes(
+                  user.email.toLowerCase(),
+                ),
+            )}
             activeGames={activeGames}
             friendsCount={friends.length}
             onlineFriendsCount={onlineFriendsCount}

@@ -29,6 +29,9 @@
         "updatedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "statsCounted": {
+          "type": "boolean"
         }
       },
       "required": ["uid", "email", "friendCode", "createdAt", "updatedAt"]

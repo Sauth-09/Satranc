@@ -7,6 +7,7 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   writeBatch,
@@ -28,6 +29,7 @@ interface AppStatsDelta {
   guestUsers?: number;
   onlineUsers?: number;
   totalGames?: number;
+  ensureOnlineAtLeastOne?: boolean;
 }
 
 function clampDelta(value: number | undefined, minDelta: number, maxDelta: number): number {
@@ -40,17 +42,19 @@ export async function adjustAppStats(deltas: AppStatsDelta): Promise<void> {
   const dGuest = clampDelta(deltas.guestUsers, -1, 1);
   const dOnline = clampDelta(deltas.onlineUsers, -1, 1);
   const dGames = clampDelta(deltas.totalGames, 0, 1);
-  if (dReg === 0 && dGuest === 0 && dOnline === 0 && dGames === 0) return;
+  const ensureOnline = Boolean(deltas.ensureOnlineAtLeastOne);
+  if (dReg === 0 && dGuest === 0 && dOnline === 0 && dGames === 0 && !ensureOnline) return;
 
   const statsRef = doc(db, 'appStats', 'global');
   try {
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(statsRef);
       if (!snap.exists()) {
+        const initOnline = Math.max(ensureOnline ? 1 : 0, Math.min(1, dOnline));
         tx.set(statsRef, {
           registeredUsers: Math.max(0, Math.min(1, dReg)),
           guestUsers: Math.max(0, Math.min(1, dGuest)),
-          onlineUsers: Math.max(0, Math.min(1, dOnline)),
+          onlineUsers: initOnline,
           totalGames: Math.max(0, Math.min(1, dGames)),
           updatedAt: serverTimestamp(),
         });
@@ -60,7 +64,9 @@ export async function adjustAppStats(deltas: AppStatsDelta): Promise<void> {
       const cur = snap.data() as Partial<AppStatsDoc>;
       const nextReg = Math.max(0, Math.min(10_000_000, (cur.registeredUsers ?? 0) + dReg));
       const nextGuest = Math.max(0, Math.min(10_000_000, (cur.guestUsers ?? 0) + dGuest));
-      const nextOnline = Math.max(0, Math.min(10_000_000, (cur.onlineUsers ?? 0) + dOnline));
+      const curOnline = cur.onlineUsers ?? 0;
+      const computedOnline = Math.max(0, Math.min(10_000_000, curOnline + dOnline));
+      const nextOnline = ensureOnline && computedOnline === 0 ? 1 : computedOnline;
       const nextGames = Math.max(0, Math.min(100_000_000, (cur.totalGames ?? 0) + dGames));
 
       tx.update(statsRef, {
@@ -78,6 +84,28 @@ export async function adjustAppStats(deltas: AppStatsDelta): Promise<void> {
 
 export async function recordGlobalGamePlayed(): Promise<void> {
   await adjustAppStats({ totalGames: 1 });
+}
+
+export async function saveAdminGlobalStats(values: {
+  registeredUsers: number;
+  guestUsers: number;
+  onlineUsers: number;
+  totalGames: number;
+}): Promise<void> {
+  const path = 'appStats/global';
+  const clampCount = (n: number, max: number) =>
+    Number.isFinite(n) ? Math.max(0, Math.min(max, Math.trunc(n))) : 0;
+  try {
+    await setDoc(doc(db, 'appStats', 'global'), {
+      registeredUsers: clampCount(values.registeredUsers, 10_000_000),
+      guestUsers: clampCount(values.guestUsers, 10_000_000),
+      onlineUsers: clampCount(values.onlineUsers, 10_000_000),
+      totalGames: clampCount(values.totalGames, 100_000_000),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
 }
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -134,7 +162,9 @@ export async function ensureUserProfile(user: User, preferredName?: string): Pro
       ? existingPublic.displayName.trim().slice(0, 60)
       : displayName;
     const prevEmail = typeof existingPrivate.email === 'string' ? existingPrivate.email : '';
-    const upgradedFromGuest = prevEmail === '' && !user.isAnonymous && email !== '';
+    const alreadyCounted = existingPrivate.statsCounted === true;
+    const needsAccountCount = !alreadyCounted;
+    const upgradedFromGuest = alreadyCounted && prevEmail === '' && !user.isAnonymous && email !== '';
     const transitionedOnline = !existingPublic.isOnline;
 
     try {
@@ -146,9 +176,10 @@ export async function ensureUserProfile(user: User, preferredName?: string): Pro
         lastSeenAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      if (prevEmail !== email) {
+      if (prevEmail !== email || needsAccountCount) {
         batch.update(doc(db, 'users', uid), {
           email,
+          statsCounted: true,
           updatedAt: serverTimestamp(),
         });
       }
@@ -157,11 +188,12 @@ export async function ensureUserProfile(user: User, preferredName?: string): Pro
       handleFirestoreError(error, OperationType.UPDATE, publicPath);
     }
 
-    if (upgradedFromGuest || transitionedOnline) {
-      void adjustAppStats({
-        registeredUsers: upgradedFromGuest ? 1 : 0,
-        guestUsers: upgradedFromGuest ? -1 : 0,
+    if (needsAccountCount || upgradedFromGuest || transitionedOnline) {
+      await adjustAppStats({
+        registeredUsers: (needsAccountCount && !user.isAnonymous) || upgradedFromGuest ? 1 : 0,
+        guestUsers: needsAccountCount && user.isAnonymous ? 1 : upgradedFromGuest ? -1 : 0,
         onlineUsers: transitionedOnline ? 1 : 0,
+        ensureOnlineAtLeastOne: true,
       });
     }
 
@@ -199,7 +231,14 @@ export async function ensureUserProfile(user: User, preferredName?: string): Pro
         uid,
         email,
         friendCode: assignedCode,
+        statsCounted: true,
         createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else if (existingPrivate.statsCounted !== true) {
+      batch.update(doc(db, 'users', uid), {
+        email,
+        statsCounted: true,
         updatedAt: serverTimestamp(),
       });
     }
@@ -225,12 +264,14 @@ export async function ensureUserProfile(user: User, preferredName?: string): Pro
     handleFirestoreError(error, OperationType.WRITE, userPath);
   }
 
-  if (!existingPrivate || !existingPublic?.isOnline) {
+  const needsAccountCount = !existingPrivate || existingPrivate.statsCounted !== true;
+  if (needsAccountCount || !existingPublic?.isOnline) {
     const isGuest = user.isAnonymous;
-    void adjustAppStats({
-      registeredUsers: !existingPrivate && !isGuest ? 1 : 0,
-      guestUsers: !existingPrivate && isGuest ? 1 : 0,
+    await adjustAppStats({
+      registeredUsers: needsAccountCount && !isGuest ? 1 : 0,
+      guestUsers: needsAccountCount && isGuest ? 1 : 0,
       onlineUsers: !existingPublic?.isOnline ? 1 : 0,
+      ensureOnlineAtLeastOne: true,
     });
   }
 
@@ -280,8 +321,13 @@ export async function syncPresenceTransition(
         updatedAt: serverTimestamp(),
       });
 
-      if (prevOnline === isOnline) return;
-      const delta = isOnline ? 1 : -1;
+      const curOnline = statsSnap.exists()
+        ? Math.max(0, Number((statsSnap.data() as Partial<AppStatsDoc>).onlineUsers ?? 0))
+        : 0;
+      const shouldHealOnline = isOnline && (!statsSnap.exists() || curOnline === 0);
+      if (prevOnline === isOnline && !shouldHealOnline) return;
+
+      const delta = prevOnline === isOnline ? 1 : isOnline ? 1 : -1;
       if (!statsSnap.exists()) {
         tx.set(statsRef, {
           registeredUsers: 0,
@@ -292,7 +338,7 @@ export async function syncPresenceTransition(
         });
       } else {
         const cur = statsSnap.data() as Partial<AppStatsDoc>;
-        const nextOnline = Math.max(0, Math.min(10_000_000, (cur.onlineUsers ?? 0) + delta));
+        const nextOnline = Math.max(0, Math.min(10_000_000, curOnline + delta));
         tx.update(statsRef, {
           registeredUsers: cur.registeredUsers ?? 0,
           guestUsers: cur.guestUsers ?? 0,

@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Gamepad2,
   Layers,
+  Pencil,
   Plus,
   RefreshCw,
   Share2,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { saveAdminGlobalStats } from '../services/onlineService';
 import { AppStatsDoc } from '../types/online';
 import { PlayerStatsSummary } from '../types/localGames';
 import { UnifiedGameCardItem } from '../utils/localGamesStorage';
@@ -23,6 +25,7 @@ import { UnifiedGameCardItem } from '../utils/localGamesStorage';
 interface HomeViewProps {
   displayName: string;
   isSignedIn: boolean;
+  canEditGlobalStats?: boolean;
   activeGames: UnifiedGameCardItem[];
   friendsCount: number;
   onlineFriendsCount: number;
@@ -39,6 +42,7 @@ interface HomeViewProps {
 export const HomeView: React.FC<HomeViewProps> = ({
   displayName,
   isSignedIn,
+  canEditGlobalStats = false,
   activeGames,
   friendsCount,
   onlineFriendsCount,
@@ -58,6 +62,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [statsOpen, setStatsOpen] = useState(false);
   const [statsLoading, setStatsLoading] = useState(false);
   const [statsError, setStatsError] = useState<string | null>(null);
+  const [editingStats, setEditingStats] = useState(false);
+  const [savingStats, setSavingStats] = useState(false);
+  const [statsDraft, setStatsDraft] = useState({
+    registeredUsers: '0',
+    guestUsers: '0',
+    onlineUsers: '0',
+    totalGames: '0',
+  });
   const [globalStats, setGlobalStats] = useState<{
     registeredUsers: number;
     guestUsers: number;
@@ -95,7 +107,47 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const handleOpenStats = () => {
     setStatsOpen(true);
+    setEditingStats(false);
     void fetchGlobalStats();
+  };
+
+  const handleStartEditStats = () => {
+    const base = globalStats ?? {
+      registeredUsers: 0,
+      guestUsers: 0,
+      onlineUsers: 0,
+      totalGames: 0,
+    };
+    setStatsDraft({
+      registeredUsers: String(base.registeredUsers),
+      guestUsers: String(base.guestUsers),
+      onlineUsers: String(base.onlineUsers),
+      totalGames: String(base.totalGames),
+    });
+    setEditingStats(true);
+    setStatsError(null);
+  };
+
+  const handleSaveAdminStats = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canEditGlobalStats || savingStats) return;
+    const nextValues = {
+      registeredUsers: Math.max(0, Math.trunc(Number(statsDraft.registeredUsers) || 0)),
+      guestUsers: Math.max(0, Math.trunc(Number(statsDraft.guestUsers) || 0)),
+      onlineUsers: Math.max(0, Math.trunc(Number(statsDraft.onlineUsers) || 0)),
+      totalGames: Math.max(0, Math.trunc(Number(statsDraft.totalGames) || 0)),
+    };
+    setSavingStats(true);
+    setStatsError(null);
+    try {
+      await saveAdminGlobalStats(nextValues);
+      setGlobalStats(nextValues);
+      setEditingStats(false);
+    } catch {
+      setStatsError('Sayılar kaydedilemedi.');
+    } finally {
+      setSavingStats(false);
+    }
   };
 
   const formatCount = (value: number | undefined): string => {
@@ -341,10 +393,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </h2>
               </div>
               <div className="flex items-center gap-1 shrink-0">
+                {canEditGlobalStats && !editingStats && (
+                  <button
+                    type="button"
+                    onClick={handleStartEditStats}
+                    className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-gray-400 hover:text-amber-300 hover:bg-white/5 transition-colors cursor-pointer"
+                    aria-label="Sayıları düzenle"
+                    title="Sayıları düzenle"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => void fetchGlobalStats()}
-                  disabled={statsLoading}
+                  disabled={statsLoading || savingStats}
                   className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-gray-400 hover:text-amber-300 hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50"
                   aria-label="Yenile"
                   title="Yenile"
@@ -374,6 +437,76 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     Tekrar Dene
                   </button>
                 </div>
+              ) : editingStats && canEditGlobalStats ? (
+                <form onSubmit={(e) => void handleSaveAdminStats(e)} className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <label className="block space-y-1">
+                      <span className="text-xs text-gray-400">Kayıtlı Üye</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={statsDraft.registeredUsers}
+                        onChange={(e) =>
+                          setStatsDraft((prev) => ({ ...prev, registeredUsers: e.target.value }))
+                        }
+                        className="w-full min-h-[40px] px-3 rounded-lg bg-[#12151A] border border-white/12 text-sm font-mono-tabular text-gray-100 focus:outline-none focus:border-amber-400"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-xs text-gray-400">Misafir</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={statsDraft.guestUsers}
+                        onChange={(e) =>
+                          setStatsDraft((prev) => ({ ...prev, guestUsers: e.target.value }))
+                        }
+                        className="w-full min-h-[40px] px-3 rounded-lg bg-[#12151A] border border-white/12 text-sm font-mono-tabular text-gray-100 focus:outline-none focus:border-amber-400"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-xs text-gray-400">Çevrim İçi</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={statsDraft.onlineUsers}
+                        onChange={(e) =>
+                          setStatsDraft((prev) => ({ ...prev, onlineUsers: e.target.value }))
+                        }
+                        className="w-full min-h-[40px] px-3 rounded-lg bg-[#12151A] border border-white/12 text-sm font-mono-tabular text-gray-100 focus:outline-none focus:border-amber-400"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-xs text-gray-400">Yapılan Maç</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={statsDraft.totalGames}
+                        onChange={(e) =>
+                          setStatsDraft((prev) => ({ ...prev, totalGames: e.target.value }))
+                        }
+                        className="w-full min-h-[40px] px-3 rounded-lg bg-[#12151A] border border-white/12 text-sm font-mono-tabular text-gray-100 focus:outline-none focus:border-amber-400"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setEditingStats(false)}
+                      className="min-h-[40px] px-3.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium text-gray-300 cursor-pointer"
+                    >
+                      Vazgeç
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingStats}
+                      className="min-h-[40px] px-4 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-semibold text-[#12151A] disabled:opacity-60 cursor-pointer"
+                    >
+                      {savingStats ? 'Kaydediliyor...' : 'Kaydet'}
+                    </button>
+                  </div>
+                </form>
               ) : (
                 <>
                   <div className="flex items-center justify-between text-xs text-gray-400">

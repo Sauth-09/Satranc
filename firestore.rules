@@ -33,14 +33,21 @@ service cloud.firestore {
       return code is string && code.size() == 6 && code.matches('^[A-Z2-9]{6}$');
     }
 
+    function isStatsAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['sadullaherkut@gmail.com', 'erkutsadullah@gmail.com'];
+    }
+
     // Entity Validation Blueprints
     function isValidUserPrivate(data) {
       return data.keys().hasAll(['uid', 'email', 'friendCode', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'friendCode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'friendCode', 'createdAt', 'updatedAt', 'statsCounted'])
         && isValidId(data.uid)
         && data.uid == request.auth.uid
         && data.email is string && (data.email.size() == 0 || (data.email.size() >= 3 && data.email.size() <= 200))
         && isValidFriendCode(data.friendCode)
+        && (!('statsCounted' in data) || data.statsCounted is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -204,7 +211,8 @@ service cloud.firestore {
         && incoming().friendCode == existing().friendCode
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        && (!('statsCounted' in existing()) || !existing().statsCounted || incoming().statsCounted == true)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'statsCounted', 'updatedAt']);
       allow delete: if false;
 
       // 1a. Accepted Friends Subcollection (Master Gate + Atomicity via getAfter)
@@ -574,27 +582,37 @@ service cloud.firestore {
         && statsId == 'global'
         && isSignedIn()
         && isValidAppStats(incoming())
-        && incoming().registeredUsers <= 1
-        && incoming().guestUsers <= 1
-        && incoming().onlineUsers <= 1
-        && incoming().totalGames <= 1
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          isStatsAdmin()
+          || (
+            incoming().registeredUsers <= 1
+            && incoming().guestUsers <= 1
+            && incoming().onlineUsers <= 1
+            && incoming().totalGames <= 1
+          )
+        );
       allow update: if isValidId(statsId)
         && statsId == 'global'
         && isSignedIn()
         && isValidAppStats(incoming())
         && incoming().updatedAt == request.time
-        && incoming().registeredUsers >= existing().registeredUsers
-        && incoming().registeredUsers <= existing().registeredUsers + 1
-        && incoming().guestUsers >= existing().guestUsers - 1
-        && incoming().guestUsers <= existing().guestUsers + 1
-        && incoming().onlineUsers >= existing().onlineUsers - 1
-        && incoming().onlineUsers <= existing().onlineUsers + 1
-        && incoming().totalGames >= existing().totalGames
-        && incoming().totalGames <= existing().totalGames + 1
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'registeredUsers', 'guestUsers', 'onlineUsers', 'totalGames', 'updatedAt'
-        ]);
+        ])
+        && (
+          isStatsAdmin()
+          || (
+            incoming().registeredUsers >= existing().registeredUsers
+            && incoming().registeredUsers <= existing().registeredUsers + 1
+            && incoming().guestUsers >= existing().guestUsers - 1
+            && incoming().guestUsers <= existing().guestUsers + 1
+            && incoming().onlineUsers >= existing().onlineUsers - 1
+            && incoming().onlineUsers <= existing().onlineUsers + 1
+            && incoming().totalGames >= existing().totalGames
+            && incoming().totalGames <= existing().totalGames + 1
+          )
+        );
       allow delete: if false;
     }
   }
