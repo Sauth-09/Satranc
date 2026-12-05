@@ -1895,6 +1895,8 @@ export function App() {
             activeGames={activeGames}
             finishedLocalGames={finishedLocalGames}
             finishedOnlineGames={finishedOnlineGames}
+            incomingInvites={incomingInvites}
+            profile={profile}
             currentUid={user?.uid ?? null}
             isSignedIn={Boolean(user && profile)}
             onGoHome={() => navigateToScreen('home')}
@@ -1903,6 +1905,7 @@ export function App() {
             onReviewOnlineGame={(game) => enterOnlineGame(game.id, game.timeControl)}
             onDeleteLocalGame={handleDeleteLocalGame}
             onCancelOnlineRoom={handleCancelOnlineRoom}
+            onJoinedOnlineGame={enterOnlineGame}
             onSignIn={() => setAuthModalOpen(true)}
           />
         )}

@@ -1,17 +1,28 @@
 import React, { useMemo, useState } from 'react';
-import { Gamepad2, Home, Trash2 } from 'lucide-react';
+import { Gamepad2, Home, Mail, Swords, Trash2, Trophy } from 'lucide-react';
+import { acceptGameInvite, declineGameInvite } from '../services/onlineService';
 import { LocalGameSlot } from '../types/localGames';
-import { OnlineGameDoc } from '../types/online';
+import { GameInviteDoc, OnlineGameDoc, PublicProfile } from '../types/online';
 import { getDifficultyLabel } from '../utils/difficulty';
 import { UnifiedGameCardItem } from '../utils/localGamesStorage';
 import { MiniBoard } from './MiniBoard';
+import { TimeControlOption } from './NewGameModal';
 
-type GamesFilter = 'all' | 'myturn' | 'bot' | 'online';
+type GamesTab = 'active' | 'finished' | 'invites';
+
+const TIME_LABELS: Record<string, string> = {
+  untimed: 'Süresiz',
+  '180+2': '3+2',
+  '300+0': '5+0',
+  '600+0': '10+0',
+};
 
 interface MyGamesViewProps {
   activeGames: UnifiedGameCardItem[];
   finishedLocalGames: LocalGameSlot[];
   finishedOnlineGames: OnlineGameDoc[];
+  incomingInvites: GameInviteDoc[];
+  profile: PublicProfile | null;
   currentUid: string | null;
   isSignedIn: boolean;
   onGoHome: () => void;
@@ -20,20 +31,16 @@ interface MyGamesViewProps {
   onReviewOnlineGame: (game: OnlineGameDoc) => void;
   onDeleteLocalGame: (gameId: string) => void;
   onCancelOnlineRoom: (gameId: string) => void;
+  onJoinedOnlineGame: (gameId: string, timeControl: TimeControlOption) => void;
   onSignIn: () => void;
 }
-
-const FILTER_OPTIONS: { id: GamesFilter; label: string }[] = [
-  { id: 'all', label: 'Tümü' },
-  { id: 'myturn', label: 'Sıra Sende' },
-  { id: 'bot', label: 'Bilgisayar' },
-  { id: 'online', label: 'Online' },
-];
 
 export const MyGamesView: React.FC<MyGamesViewProps> = ({
   activeGames,
   finishedLocalGames,
   finishedOnlineGames,
+  incomingInvites,
+  profile,
   currentUid,
   isSignedIn,
   onGoHome,
@@ -42,23 +49,19 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
   onReviewOnlineGame,
   onDeleteLocalGame,
   onCancelOnlineRoom,
+  onJoinedOnlineGame,
   onSignIn,
 }) => {
-  const [filter, setFilter] = useState<GamesFilter>('all');
-
-  const filteredActive = useMemo(() => {
-    if (filter === 'all') return activeGames;
-    if (filter === 'myturn') return activeGames.filter((g) => g.isMyTurn);
-    if (filter === 'bot') return activeGames.filter((g) => g.mode !== 'online');
-    return activeGames.filter((g) => g.mode === 'online');
-  }, [activeGames, filter]);
+  const [activeTab, setActiveTab] = useState<GamesTab>('active');
+  const [busyInviteId, setBusyInviteId] = useState<string | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
 
   const myTurnCount = useMemo(
     () => activeGames.filter((g) => g.isMyTurn).length,
     [activeGames],
   );
 
-  const recentFinished = useMemo(() => {
+  const finishedGames = useMemo(() => {
     type FinishedSummary = {
       key: string;
       title: string;
@@ -109,8 +112,19 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
     }
 
     list.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-    return list.slice(0, 6);
+    return list;
   }, [currentUid, finishedLocalGames, finishedOnlineGames]);
+
+  const tabs: { id: GamesTab; label: string; count: number; highlight?: boolean }[] = [
+    { id: 'active', label: 'Aktif', count: activeGames.length },
+    { id: 'finished', label: 'Biten', count: finishedGames.length },
+    {
+      id: 'invites',
+      label: 'Davet',
+      count: incomingInvites.length,
+      highlight: incomingInvites.length > 0,
+    },
+  ];
 
   return (
     <div className="max-w-4xl mx-auto space-y-5 sm:space-y-6">
@@ -122,203 +136,343 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
         <p className="text-xs font-mono-tabular text-gray-400 mt-0.5">
           {activeGames.length} devam eden maç
           {myTurnCount > 0 ? ` · ${myTurnCount} maçta sıra sende` : ''}
+          {incomingInvites.length > 0 ? ` · ${incomingInvites.length} davet` : ''}
         </p>
       </div>
 
-      {/* Filter Tabs */}
-      <div className="grid grid-cols-4 gap-1 sm:gap-1.5 p-1 rounded-xl bg-[#1C2129] border border-white/8">
-        {FILTER_OPTIONS.map((opt) => (
-          <button
-            key={opt.id}
-            type="button"
-            onClick={() => setFilter(opt.id)}
-            className={`min-h-[40px] px-1.5 sm:px-2 py-1.5 text-[11px] min-[380px]:text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap truncate cursor-pointer ${
-              filter === opt.id
-                ? 'bg-[#262C36] text-white shadow-sm'
-                : 'text-gray-400 hover:text-gray-200'
-            }`}
-          >
-            {opt.label}
-          </button>
-        ))}
+      {/* 3 Tabs: Aktif, Biten, Davet */}
+      <div
+        role="tablist"
+        aria-label="Oyun sekmeleri"
+        className="grid grid-cols-3 gap-1 sm:gap-1.5 p-1 rounded-xl bg-[#1C2129] border border-white/8"
+      >
+        {tabs.map((tab) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => {
+                setActiveTab(tab.id);
+                setInviteError(null);
+              }}
+              className={`min-h-[42px] px-2 sm:px-3 py-1.5 inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                selected
+                  ? 'bg-[#262C36] text-white shadow-sm'
+                  : 'text-gray-400 hover:text-gray-200'
+              }`}
+            >
+              <span>{tab.label}</span>
+              {tab.count > 0 && (
+                <span
+                  className={`text-[11px] font-mono-tabular ${
+                    tab.highlight
+                      ? 'text-amber-300 font-semibold'
+                      : selected
+                        ? 'text-gray-300'
+                        : 'text-gray-500'
+                  }`}
+                >
+                  ({tab.count})
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Online Sign-In Prompt inside Online Filter if Signed Out */}
-      {filter === 'online' && !isSignedIn && (
-        <div className="p-4 rounded-xl bg-[#1C2129] border border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <p className="text-xs sm:text-sm text-gray-300">
-            Online maçlarınızı görmek için takma adla misafir olabilir veya hesabınıza giriş
-            yapabilirsiniz.
-          </p>
-          <button
-            type="button"
-            onClick={onSignIn}
-            className="min-h-[40px] px-4 py-2 text-xs font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Giriş Yap / Başla
-          </button>
-        </div>
+      {/* Tab 1: Aktif */}
+      {activeTab === 'active' && (
+        <>
+          {activeGames.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-[#1C2129] border border-white/8 text-center space-y-3">
+              <div className="w-12 h-12 rounded-xl bg-[#12151A] border border-white/8 flex items-center justify-center mx-auto">
+                <Gamepad2 className="w-6 h-6 text-gray-400" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-gray-100">
+                  Henüz devam eden bir maçınız yok
+                </p>
+                <p className="text-xs text-gray-400">
+                  Ana sayfadan yeni bir oyun başlatarak bilgisayara karşı veya arkadaşlarınızla
+                  aynı anda birden fazla maç oynayabilirsiniz.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onGoHome}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors cursor-pointer"
+              >
+                <Home className="w-4 h-4" />
+                <span>Ana Sayfaya Git</span>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {activeGames.map((item) => {
+                const canCancelOnline =
+                  item.source === 'online' &&
+                  item.onlineGame?.status === 'waiting' &&
+                  item.onlineGame.hostUid === currentUid;
+
+                return (
+                  <div
+                    key={item.key}
+                    className={`p-3.5 sm:p-4 rounded-xl bg-[#1C2129] border flex items-center gap-3.5 ${
+                      item.isMyTurn ? 'border-amber-400/35' : 'border-white/8'
+                    }`}
+                  >
+                    <MiniBoard
+                      fen={item.fen}
+                      flipped={item.flipped}
+                      className="w-18 h-18 sm:w-22 sm:h-22"
+                    />
+
+                    <div className="flex-1 min-w-0 flex flex-col justify-between gap-2.5">
+                      <div className="min-w-0 space-y-0.5 sm:space-y-1">
+                        <div className="flex items-center gap-1.5 text-xs">
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              item.isMyTurn
+                                ? 'bg-amber-400'
+                                : item.isWaitingOpponent
+                                  ? 'bg-sky-400'
+                                  : 'bg-gray-500'
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span
+                            className={
+                              item.isMyTurn
+                                ? 'font-semibold text-amber-300'
+                                : 'font-medium text-gray-300'
+                            }
+                          >
+                            {item.statusLabel}
+                          </span>
+                        </div>
+
+                        <p className="text-sm sm:text-base font-semibold text-gray-100 truncate">
+                          {item.title}
+                        </p>
+                        <p className="text-xs text-gray-400 truncate">{item.subtitle}</p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onResumeGame(item)}
+                          className="min-h-[40px] sm:min-h-[42px] px-3.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          Devam Et
+                        </button>
+
+                        {item.source === 'local' && item.localSlot && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteLocalGame(item.localSlot!.id)}
+                            aria-label={`${item.title} oyununu sil`}
+                            className="min-w-[40px] min-h-[40px] sm:min-w-[42px] sm:min-h-[42px] flex items-center justify-center rounded-lg text-gray-400 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+
+                        {canCancelOnline && item.onlineGame && (
+                          <button
+                            type="button"
+                            onClick={() => onCancelOnlineRoom(item.onlineGame!.id)}
+                            aria-label="Bekleyen odayı iptal et"
+                            className="min-w-[40px] min-h-[40px] sm:min-w-[42px] sm:min-h-[42px] flex items-center justify-center rounded-lg text-gray-400 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
 
-      {/* Active Games List */}
-      {filteredActive.length === 0 ? (
-        <div className="p-8 rounded-2xl bg-[#1C2129] border border-white/8 text-center space-y-3">
-          <div className="w-12 h-12 rounded-xl bg-[#12151A] border border-white/8 flex items-center justify-center mx-auto">
-            <Gamepad2 className="w-6 h-6 text-gray-400" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm font-semibold text-gray-100">
-              {filter === 'all'
-                ? 'Henüz devam eden bir maçınız yok'
-                : 'Bu filtrede aktif maç bulunamadı'}
-            </p>
-            <p className="text-xs text-gray-400">
-              Ana sayfadan yeni bir oyun başlatarak bilgisayara karşı veya arkadaşlarınızla aynı
-              anda birden fazla maç oynayabilirsiniz.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onGoHome}
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors cursor-pointer"
-          >
-            <Home className="w-4 h-4" />
-            <span>Ana Sayfaya Git</span>
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {filteredActive.map((item) => {
-            const canCancelOnline =
-              item.source === 'online' &&
-              item.onlineGame?.status === 'waiting' &&
-              item.onlineGame.hostUid === currentUid;
-
-            return (
-              <div
-                key={item.key}
-                className={`p-3.5 sm:p-4 rounded-xl bg-[#1C2129] border flex items-center gap-3.5 ${
-                  item.isMyTurn ? 'border-amber-400/35' : 'border-white/8'
-                }`}
-              >
-                <MiniBoard
-                  fen={item.fen}
-                  flipped={item.flipped}
-                  className="w-18 h-18 sm:w-22 sm:h-22"
-                />
-
-                <div className="flex-1 min-w-0 flex flex-col justify-between gap-2.5">
-                  <div className="min-w-0 space-y-0.5 sm:space-y-1">
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${
-                          item.isMyTurn
-                            ? 'bg-amber-400'
-                            : item.isWaitingOpponent
-                              ? 'bg-sky-400'
-                              : 'bg-gray-500'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span
-                        className={
-                          item.isMyTurn
-                            ? 'font-semibold text-amber-300'
-                            : 'font-medium text-gray-300'
-                        }
-                      >
-                        {item.statusLabel}
-                      </span>
+      {/* Tab 2: Biten */}
+      {activeTab === 'finished' && (
+        <>
+          {finishedGames.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-[#1C2129] border border-white/8 text-center space-y-3">
+              <div className="w-12 h-12 rounded-xl bg-[#12151A] border border-white/8 flex items-center justify-center mx-auto">
+                <Trophy className="w-6 h-6 text-gray-400" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-gray-100">
+                  Henüz tamamlanan bir maçınız yok
+                </p>
+                <p className="text-xs text-gray-400">
+                  Bitirdiğiniz bilgisayar, aynı ekran ve online maçlar burada listelenir.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {finishedGames.map((item) => (
+                <div
+                  key={item.key}
+                  className="p-3 rounded-xl bg-[#1C2129] border border-white/8 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <MiniBoard fen={item.fen} flipped={item.flipped} className="w-14 h-14" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-gray-100 truncate">{item.title}</p>
+                      <p className="text-xs text-gray-400 truncate">{item.subtitle}</p>
                     </div>
-
-                    <p className="text-sm sm:text-base font-semibold text-gray-100 truncate">
-                      {item.title}
-                    </p>
-                    <p className="text-xs text-gray-400 truncate">{item.subtitle}</p>
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => onResumeGame(item)}
-                      className="min-h-[40px] sm:min-h-[42px] px-3.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                      onClick={() => {
+                        if (item.localSlot) onReviewLocalGame(item.localSlot);
+                        else if (item.onlineGame) onReviewOnlineGame(item.onlineGame);
+                      }}
+                      className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-gray-200 bg-[#262C36] hover:bg-[#303845] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                     >
-                      Devam Et
+                      İncele
                     </button>
-
-                    {item.source === 'local' && item.localSlot && (
+                    {item.localSlot && (
                       <button
                         type="button"
                         onClick={() => onDeleteLocalGame(item.localSlot!.id)}
-                        aria-label={`${item.title} oyununu sil`}
-                        className="min-w-[40px] min-h-[40px] sm:min-w-[42px] sm:min-h-[42px] flex items-center justify-center rounded-lg text-gray-400 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-
-                    {canCancelOnline && item.onlineGame && (
-                      <button
-                        type="button"
-                        onClick={() => onCancelOnlineRoom(item.onlineGame!.id)}
-                        aria-label="Bekleyen odayı iptal et"
-                        className="min-w-[40px] min-h-[40px] sm:min-w-[42px] sm:min-h-[42px] flex items-center justify-center rounded-lg text-gray-400 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
+                        aria-label="Tamamlanan oyunu listeden sil"
+                        className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-gray-500 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     )}
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              ))}
+            </div>
+          )}
+        </>
       )}
 
-      {/* Recent Finished Games */}
-      {recentFinished.length > 0 && (
-        <section className="space-y-3 pt-2">
-          <h2 className="text-xs font-semibold text-gray-400">Son Tamamlanan Maçlar</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {recentFinished.map((item) => (
-              <div
-                key={item.key}
-                className="p-3 rounded-xl bg-[#171B22] border border-white/6 flex items-center justify-between gap-3"
+      {/* Tab 3: Davet */}
+      {activeTab === 'invites' && (
+        <div className="space-y-3">
+          {inviteError && (
+            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-between gap-2 text-xs text-red-200">
+              <span>{inviteError}</span>
+              <button
+                type="button"
+                onClick={() => setInviteError(null)}
+                className="text-red-300 hover:text-white shrink-0 cursor-pointer"
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <MiniBoard fen={item.fen} flipped={item.flipped} className="w-14 h-14" />
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-gray-200 truncate">{item.title}</p>
-                    <p className="text-xs text-gray-400 truncate">{item.subtitle}</p>
-                  </div>
-                </div>
+                Kapat
+              </button>
+            </div>
+          )}
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (item.localSlot) onReviewLocalGame(item.localSlot);
-                      else if (item.onlineGame) onReviewOnlineGame(item.onlineGame);
-                    }}
-                    className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-gray-200 bg-[#262C36] hover:bg-[#303845] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    İncele
-                  </button>
-                  {item.localSlot && (
+          {!isSignedIn || !profile ? (
+            <div className="p-6 sm:p-8 rounded-2xl bg-[#1C2129] border border-white/8 text-center space-y-3">
+              <div className="w-12 h-12 rounded-xl bg-[#12151A] border border-white/8 flex items-center justify-center mx-auto">
+                <Mail className="w-6 h-6 text-gray-400" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-gray-100">
+                  Maç davetleri için oturum açın
+                </p>
+                <p className="text-xs text-gray-400">
+                  Arkadaşlarınızdan gelen online maç davetlerini görmek ve kabul etmek için takma
+                  adla misafir olabilir veya hesabınıza giriş yapabilirsiniz.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="min-h-[44px] px-5 py-2.5 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors cursor-pointer"
+              >
+                Giriş Yap / Başla
+              </button>
+            </div>
+          ) : incomingInvites.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-[#1C2129] border border-white/8 text-center space-y-3">
+              <div className="w-12 h-12 rounded-xl bg-[#12151A] border border-white/8 flex items-center justify-center mx-auto">
+                <Swords className="w-6 h-6 text-gray-400" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-gray-100">
+                  Bekleyen maç davetiniz yok
+                </p>
+                <p className="text-xs text-gray-400">
+                  Arkadaşlarınız size online maç daveti gönderdiğinde burada listelenir.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {incomingInvites.map((inv) => (
+                <div
+                  key={inv.id}
+                  className="p-4 rounded-xl bg-[#1C2129] border border-amber-400/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-lg bg-amber-400/15 text-amber-300 flex items-center justify-center shrink-0">
+                      <Swords className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-gray-100 truncate">{inv.fromName}</p>
+                      <p className="text-xs text-gray-400">
+                        Online Maç · {TIME_LABELS[inv.timeControl] ?? inv.timeControl}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => onDeleteLocalGame(item.localSlot!.id)}
-                      aria-label="Tamamlanan oyunu listeden sil"
-                      className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-gray-500 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
+                      disabled={busyInviteId === inv.id}
+                      onClick={async () => {
+                        setBusyInviteId(inv.id);
+                        setInviteError(null);
+                        try {
+                          const gameId = await acceptGameInvite(inv, profile);
+                          onJoinedOnlineGame(gameId, inv.timeControl);
+                        } catch (err) {
+                          setInviteError(
+                            err instanceof Error ? err.message : 'Maça katılınamadı.',
+                          );
+                        } finally {
+                          setBusyInviteId(null);
+                        }
+                      }}
+                      className="min-h-[40px] px-3.5 py-1.5 text-xs font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      Kabul Et
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      disabled={busyInviteId === inv.id}
+                      onClick={async () => {
+                        setBusyInviteId(inv.id);
+                        setInviteError(null);
+                        await declineGameInvite(inv.id).catch(() => {});
+                        setBusyInviteId(null);
+                      }}
+                      className="min-h-[40px] px-3.5 py-1.5 text-xs font-medium text-gray-300 hover:text-white bg-white/5 hover:bg-white/10 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
+                    >
+                      Reddet
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        </section>
+              ))}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );
