@@ -409,7 +409,8 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
                   Bekleyen maç davetiniz yok
                 </p>
                 <p className="text-xs text-gray-400">
-                  Arkadaşlarınız size online maç daveti gönderdiğinde burada listelenir.
+                  Arkadaşlarınız size online maç daveti gönderdiğinde 24 saat boyunca burada
+                  listelenir.
                 </p>
               </div>
             </div>

@@ -220,7 +220,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           .filter((inv) => {
             if (inv.status !== 'pending') return false;
             if (!inv.createdAt) return true;
-            return now - inv.createdAt.toMillis() < 15 * 60 * 1000;
+            return now - inv.createdAt.toMillis() < 24 * 60 * 60 * 1000;
           });
         setRawIncomingInvites(list);
       },

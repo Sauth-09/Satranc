@@ -572,12 +572,14 @@ export async function declineGameInvite(inviteId: string): Promise<void> {
 
 export async function cancelWaitingRoom(gameId: string): Promise<void> {
   const gameRef = doc(db, 'games', gameId);
+  let cancelledHostUid: string | null = null;
   try {
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(gameRef);
       if (!snap.exists()) return;
       const data = snap.data() as Omit<OnlineGameDoc, 'id'>;
       if (data.status !== 'waiting') return;
+      cancelledHostUid = data.hostUid;
       tx.update(gameRef, {
         status: 'finished',
         winner: '',
@@ -588,6 +590,29 @@ export async function cancelWaitingRoom(gameId: string): Promise<void> {
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `games/${gameId}`);
+  }
+
+  if (cancelledHostUid) {
+    try {
+      const q = query(collection(db, 'gameInvites'), where('fromUid', '==', cancelledHostUid));
+      const snap = await getDocs(q);
+      const pendingForRoom = snap.docs.filter((d) => {
+        const inv = d.data();
+        return inv.gameId === gameId && inv.status === 'pending';
+      });
+      if (pendingForRoom.length > 0) {
+        const batch = writeBatch(db);
+        for (const d of pendingForRoom) {
+          batch.update(d.ref, {
+            status: 'cancelled',
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      }
+    } catch {
+      // Best-effort invite cleanup
+    }
   }
 }
 
