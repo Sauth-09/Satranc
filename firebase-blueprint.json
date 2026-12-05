@@ -456,6 +456,30 @@
         "isPreset",
         "createdAt"
       ]
+    },
+    "AppStats": {
+      "title": "AppStats",
+      "description": "Global aggregate non-PII application statistics displayed on the home screen.",
+      "type": "object",
+      "properties": {
+        "registeredUsers": {
+          "type": "integer"
+        },
+        "guestUsers": {
+          "type": "integer"
+        },
+        "onlineUsers": {
+          "type": "integer"
+        },
+        "totalGames": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["registeredUsers", "guestUsers", "onlineUsers", "totalGames", "updatedAt"]
     }
   },
   "firestore": {
@@ -490,6 +514,10 @@
     "/games/{gameId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/GameMessage" },
       "description": "In-match quick chat and short messages between active players."
+    },
+    "/appStats/{statsId}": {
+      "schema": { "$ref": "#/entities/AppStats" },
+      "description": "Singleton global statistics counter document (statsId == 'global')."
     }
   }
 }

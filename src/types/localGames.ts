@@ -31,6 +31,7 @@ export interface LocalGameSlot {
   status: 'PLAYING' | 'GAME_OVER';
   result: LocalGameResult | null;
   countedInStats?: boolean;
+  countedInGlobalStats?: boolean;
   createdAt: number;
   updatedAt: number;
 }

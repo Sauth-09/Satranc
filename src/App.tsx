@@ -48,6 +48,7 @@ import {
   claimTimeoutOnline,
   joinOnlineRoom,
   offerDrawOnline,
+  recordGlobalGamePlayed,
   requestOrAcceptRematch,
   resignOnline,
   respondDrawOnline,
@@ -602,6 +603,8 @@ export function App() {
     if (history.length === 0 && status !== 'GAME_OVER') return;
 
     const existingSlot = loadLocalGames().find((g) => g.id === activeLocalGameId);
+    const shouldCountGlobal =
+      Boolean(user) && history.length > 0 && !existingSlot?.countedInGlobalStats;
     const slot: LocalGameSlot = {
       id: activeLocalGameId,
       mode: config.mode === 'local' ? 'local' : 'bot',
@@ -615,11 +618,15 @@ export function App() {
       status,
       result,
       countedInStats: existingSlot?.countedInStats ?? false,
+      countedInGlobalStats: Boolean(existingSlot?.countedInGlobalStats) || shouldCountGlobal,
       createdAt: existingSlot?.createdAt ?? activeLocalCreatedAtRef.current,
       updatedAt: Date.now(),
     };
 
     const nextList = upsertLocalGame(slot);
+    if (shouldCountGlobal) {
+      void recordGlobalGamePlayed();
+    }
     if (status === 'GAME_OVER' && slot.mode === 'bot' && result && !slot.countedInStats) {
       const { stats: nextStats } = recordLocalBotResult(slot);
       setLocalStats(nextStats);
@@ -637,6 +644,7 @@ export function App() {
     humanColor,
     result,
     status,
+    user,
   ]);
 
   const flushActiveLocalClocks = useCallback(() => {

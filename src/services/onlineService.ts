@@ -15,12 +15,70 @@ import { Chess, Color, PieceSymbol, Square } from 'chess.js';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { ColorPreference, TimeControlOption } from '../components/NewGameModal';
 import {
+  AppStatsDoc,
   FriendEntry,
   FriendRequestDoc,
   GameInviteDoc,
   OnlineGameDoc,
   PublicProfile,
 } from '../types/online';
+
+interface AppStatsDelta {
+  registeredUsers?: number;
+  guestUsers?: number;
+  onlineUsers?: number;
+  totalGames?: number;
+}
+
+function clampDelta(value: number | undefined, minDelta: number, maxDelta: number): number {
+  if (!value) return 0;
+  return Math.max(minDelta, Math.min(maxDelta, Math.trunc(value)));
+}
+
+export async function adjustAppStats(deltas: AppStatsDelta): Promise<void> {
+  const dReg = clampDelta(deltas.registeredUsers, 0, 1);
+  const dGuest = clampDelta(deltas.guestUsers, -1, 1);
+  const dOnline = clampDelta(deltas.onlineUsers, -1, 1);
+  const dGames = clampDelta(deltas.totalGames, 0, 1);
+  if (dReg === 0 && dGuest === 0 && dOnline === 0 && dGames === 0) return;
+
+  const statsRef = doc(db, 'appStats', 'global');
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(statsRef);
+      if (!snap.exists()) {
+        tx.set(statsRef, {
+          registeredUsers: Math.max(0, Math.min(1, dReg)),
+          guestUsers: Math.max(0, Math.min(1, dGuest)),
+          onlineUsers: Math.max(0, Math.min(1, dOnline)),
+          totalGames: Math.max(0, Math.min(1, dGames)),
+          updatedAt: serverTimestamp(),
+        });
+        return;
+      }
+
+      const cur = snap.data() as Partial<AppStatsDoc>;
+      const nextReg = Math.max(0, Math.min(10_000_000, (cur.registeredUsers ?? 0) + dReg));
+      const nextGuest = Math.max(0, Math.min(10_000_000, (cur.guestUsers ?? 0) + dGuest));
+      const nextOnline = Math.max(0, Math.min(10_000_000, (cur.onlineUsers ?? 0) + dOnline));
+      const nextGames = Math.max(0, Math.min(100_000_000, (cur.totalGames ?? 0) + dGames));
+
+      tx.update(statsRef, {
+        registeredUsers: nextReg,
+        guestUsers: nextGuest,
+        onlineUsers: nextOnline,
+        totalGames: nextGames,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch {
+    // Best-effort global counter update; never disrupt core flows
+  }
+}
+
+export async function recordGlobalGamePlayed(): Promise<void> {
+  await adjustAppStats({ totalGames: 1 });
+}
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -75,6 +133,10 @@ export async function ensureUserProfile(user: User, preferredName?: string): Pro
     const resolvedDisplayName = existingPublic.displayName?.trim()
       ? existingPublic.displayName.trim().slice(0, 60)
       : displayName;
+    const prevEmail = typeof existingPrivate.email === 'string' ? existingPrivate.email : '';
+    const upgradedFromGuest = prevEmail === '' && !user.isAnonymous && email !== '';
+    const transitionedOnline = !existingPublic.isOnline;
+
     try {
       const batch = writeBatch(db);
       batch.update(doc(db, 'publicProfiles', uid), {
@@ -84,7 +146,7 @@ export async function ensureUserProfile(user: User, preferredName?: string): Pro
         lastSeenAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      if (existingPrivate.email !== email) {
+      if (prevEmail !== email) {
         batch.update(doc(db, 'users', uid), {
           email,
           updatedAt: serverTimestamp(),
@@ -93,6 +155,14 @@ export async function ensureUserProfile(user: User, preferredName?: string): Pro
       await batch.commit();
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, publicPath);
+    }
+
+    if (upgradedFromGuest || transitionedOnline) {
+      void adjustAppStats({
+        registeredUsers: upgradedFromGuest ? 1 : 0,
+        guestUsers: upgradedFromGuest ? -1 : 0,
+        onlineUsers: transitionedOnline ? 1 : 0,
+      });
     }
 
     return {
@@ -155,6 +225,15 @@ export async function ensureUserProfile(user: User, preferredName?: string): Pro
     handleFirestoreError(error, OperationType.WRITE, userPath);
   }
 
+  if (!existingPrivate || !existingPublic?.isOnline) {
+    const isGuest = user.isAnonymous;
+    void adjustAppStats({
+      registeredUsers: !existingPrivate && !isGuest ? 1 : 0,
+      guestUsers: !existingPrivate && isGuest ? 1 : 0,
+      onlineUsers: !existingPublic?.isOnline ? 1 : 0,
+    });
+  }
+
   return {
     uid,
     displayName,
@@ -178,6 +257,54 @@ export async function updatePresence(profile: PublicProfile, isOnline: boolean):
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function syncPresenceTransition(
+  profile: PublicProfile,
+  isOnline: boolean,
+): Promise<void> {
+  const pubRef = doc(db, 'publicProfiles', profile.uid);
+  const statsRef = doc(db, 'appStats', 'global');
+  try {
+    await runTransaction(db, async (tx) => {
+      const [pubSnap, statsSnap] = await Promise.all([tx.get(pubRef), tx.get(statsRef)]);
+      if (!pubSnap.exists()) return;
+      const prevOnline = Boolean((pubSnap.data() as Partial<PublicProfile>).isOnline);
+
+      tx.update(pubRef, {
+        displayName: profile.displayName.slice(0, 60),
+        photoUrl: profile.photoUrl.slice(0, 500),
+        isOnline,
+        lastSeenAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      if (prevOnline === isOnline) return;
+      const delta = isOnline ? 1 : -1;
+      if (!statsSnap.exists()) {
+        tx.set(statsRef, {
+          registeredUsers: 0,
+          guestUsers: 0,
+          onlineUsers: isOnline ? 1 : 0,
+          totalGames: 0,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const cur = statsSnap.data() as Partial<AppStatsDoc>;
+        const nextOnline = Math.max(0, Math.min(10_000_000, (cur.onlineUsers ?? 0) + delta));
+        tx.update(statsRef, {
+          registeredUsers: cur.registeredUsers ?? 0,
+          guestUsers: cur.guestUsers ?? 0,
+          onlineUsers: nextOnline,
+          totalGames: cur.totalGames ?? 0,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+  } catch {
+    // Fallback to direct presence write if transaction fails
+    await updatePresence(profile, isOnline).catch(() => {});
   }
 }
 
@@ -474,8 +601,9 @@ export async function joinOnlineRoom(gameId: string, myProfile: PublicProfile): 
   }
 
   const gameRef = doc(db, 'games', cleanId);
+  let didStartMatch = false;
   try {
-    return await runTransaction(db, async (tx) => {
+    const joined = await runTransaction<OnlineGameDoc>(db, async (tx) => {
       const snap = await tx.get(gameRef);
       if (!snap.exists()) {
         throw new Error('Oyun odası bulunamadı.');
@@ -495,6 +623,7 @@ export async function joinOnlineRoom(gameId: string, myProfile: PublicProfile): 
       }
 
       if (data.whiteUid === '') {
+        didStartMatch = true;
         tx.update(gameRef, {
           whiteUid: myProfile.uid,
           whiteName: myProfile.displayName.slice(0, 60),
@@ -512,6 +641,7 @@ export async function joinOnlineRoom(gameId: string, myProfile: PublicProfile): 
       }
 
       if (data.blackUid === '') {
+        didStartMatch = true;
         tx.update(gameRef, {
           blackUid: myProfile.uid,
           blackName: myProfile.displayName.slice(0, 60),
@@ -530,6 +660,11 @@ export async function joinOnlineRoom(gameId: string, myProfile: PublicProfile): 
 
       throw new Error('Bu oyun odasında boş koltuk yok.');
     });
+
+    if (didStartMatch) {
+      void adjustAppStats({ totalGames: 1 });
+    }
+    return joined;
   } catch (error) {
     if (
       error instanceof Error &&

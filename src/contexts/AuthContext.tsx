@@ -29,6 +29,7 @@ import {
   sanitizeDisplayName,
   sanitizePhotoUrl,
   syncFriendEntryProfile,
+  syncPresenceTransition,
   updatePresence,
   updateProfileDisplayName,
 } from '../services/onlineService';
@@ -133,12 +134,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [rawOnlineGames, setRawOnlineGames] = useState<OnlineGameDoc[]>([]);
   const syncedFriendProfileRef = useRef<Record<string, string>>({});
   const friendProfileUnsubsRef = useRef<Map<string, () => void>>(new Map());
+  const profileRef = useRef<PublicProfile | null>(null);
+  const lastPresenceRef = useRef<boolean | null>(null);
+
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       if (!nextUser) {
         setProfile(null);
+        profileRef.current = null;
+        lastPresenceRef.current = null;
         setRawFriends([]);
         setFriendProfiles({});
         setIncomingRequests([]);
@@ -155,6 +164,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const ensured = await ensureUserProfile(nextUser, preferred);
         setProfile(ensured);
+        lastPresenceRef.current = ensured.isOnline;
       } catch (err) {
         console.error('Profil oluşturma hatası:', err);
       } finally {
@@ -375,26 +385,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [friendProfiles, rawFriends, user]);
 
-  // Presence heartbeat every 40 seconds + visibility change handling
+  // Presence heartbeat every 40 seconds + visibility/pagehide transition tracking
+  const hasProfile = Boolean(profile);
   useEffect(() => {
-    if (!user || !profile) return;
-
-    const beat = (online: boolean) => {
-      updatePresence(profile, online).catch(() => {});
-    };
+    if (!user || !hasProfile) return;
 
     const interval = window.setInterval(() => {
+      const current = profileRef.current;
+      if (!current) return;
       if (document.visibilityState === 'visible') {
-        beat(true);
+        if (lastPresenceRef.current === false) {
+          lastPresenceRef.current = true;
+          void syncPresenceTransition(current, true);
+        } else {
+          lastPresenceRef.current = true;
+          updatePresence(current, true).catch(() => {});
+        }
       }
     }, 40_000);
 
     const handleVisibility = () => {
-      beat(document.visibilityState === 'visible');
+      const current = profileRef.current;
+      if (!current) return;
+      const nextOnline = document.visibilityState === 'visible';
+      if (lastPresenceRef.current === nextOnline) return;
+      lastPresenceRef.current = nextOnline;
+      void syncPresenceTransition(current, nextOnline);
     };
 
     const handlePageHide = () => {
-      beat(false);
+      const current = profileRef.current;
+      if (!current || lastPresenceRef.current === false) return;
+      lastPresenceRef.current = false;
+      void syncPresenceTransition(current, false);
     };
 
     document.addEventListener('visibilitychange', handleVisibility);
@@ -405,7 +428,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('pagehide', handlePageHide);
     };
-  }, [profile, user]);
+  }, [hasProfile, user]);
 
   const signInAsGuest = useCallback(async (displayName: string): Promise<boolean> => {
     const clean = displayName.trim().slice(0, 60);
@@ -608,8 +631,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const signOutUser = useCallback(async () => {
-    if (profile) {
-      await updatePresence(profile, false).catch(() => {});
+    if (profile && lastPresenceRef.current !== false) {
+      lastPresenceRef.current = false;
+      await syncPresenceTransition(profile, false).catch(() => {});
     }
     await signOut(auth);
   }, [profile]);

@@ -176,6 +176,16 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidAppStats(data) {
+      return data.keys().hasAll(['registeredUsers', 'guestUsers', 'onlineUsers', 'totalGames', 'updatedAt'])
+        && data.keys().hasOnly(['registeredUsers', 'guestUsers', 'onlineUsers', 'totalGames', 'updatedAt'])
+        && data.registeredUsers is int && data.registeredUsers >= 0 && data.registeredUsers <= 10000000
+        && data.guestUsers is int && data.guestUsers >= 0 && data.guestUsers <= 10000000
+        && data.onlineUsers is int && data.onlineUsers >= 0 && data.onlineUsers <= 10000000
+        && data.totalGames is int && data.totalGames >= 0 && data.totalGames <= 100000000
+        && data.updatedAt is timestamp;
+    }
+
     // 1. Private User Profile (PII isolated to owner only)
     match /users/{uid} {
       allow get: if isValidId(uid) && isOwner(uid);
@@ -554,6 +564,38 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if false;
       }
+    }
+
+    // 7. Global Non-PII Application Statistics (Singleton document 'global')
+    match /appStats/{statsId} {
+      allow get: if isValidId(statsId) && statsId == 'global';
+      allow list: if false;
+      allow create: if isValidId(statsId)
+        && statsId == 'global'
+        && isSignedIn()
+        && isValidAppStats(incoming())
+        && incoming().registeredUsers <= 1
+        && incoming().guestUsers <= 1
+        && incoming().onlineUsers <= 1
+        && incoming().totalGames <= 1
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(statsId)
+        && statsId == 'global'
+        && isSignedIn()
+        && isValidAppStats(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().registeredUsers >= existing().registeredUsers
+        && incoming().registeredUsers <= existing().registeredUsers + 1
+        && incoming().guestUsers >= existing().guestUsers - 1
+        && incoming().guestUsers <= existing().guestUsers + 1
+        && incoming().onlineUsers >= existing().onlineUsers - 1
+        && incoming().onlineUsers <= existing().onlineUsers + 1
+        && incoming().totalGames >= existing().totalGames
+        && incoming().totalGames <= existing().totalGames + 1
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'registeredUsers', 'guestUsers', 'onlineUsers', 'totalGames', 'updatedAt'
+        ]);
+      allow delete: if false;
     }
   }
 }

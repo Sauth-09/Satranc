@@ -85,6 +85,14 @@ export interface GameMessageDoc {
   createdAt: Timestamp | null;
 }
 
+export interface AppStatsDoc {
+  registeredUsers: number;
+  guestUsers: number;
+  onlineUsers: number;
+  totalGames: number;
+  updatedAt: Timestamp | null;
+}
+
 export function isProfileOnline(profile: PublicProfile | null | undefined): boolean {
   if (!profile || !profile.isOnline || !profile.lastSeenAt) return false;
   const ageMs = Date.now() - profile.lastSeenAt.toMillis();

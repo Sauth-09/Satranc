@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   Anchor,
+  BarChart3,
   ChevronRight,
   ExternalLink,
   Gamepad2,
@@ -13,6 +14,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../firebase';
+import { AppStatsDoc } from '../types/online';
 import { PlayerStatsSummary } from '../types/localGames';
 import { UnifiedGameCardItem } from '../utils/localGamesStorage';
 
@@ -51,6 +55,57 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [reloadingApp, setReloadingApp] = useState(false);
   const [reloadNotice, setReloadNotice] = useState<string | null>(null);
   const [otherGamesOpen, setOtherGamesOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [statsLoading, setStatsLoading] = useState(false);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const [globalStats, setGlobalStats] = useState<{
+    registeredUsers: number;
+    guestUsers: number;
+    onlineUsers: number;
+    totalGames: number;
+  } | null>(null);
+
+  const fetchGlobalStats = useCallback(async () => {
+    setStatsLoading(true);
+    setStatsError(null);
+    try {
+      const snap = await getDoc(doc(db, 'appStats', 'global'));
+      if (!snap.exists()) {
+        setGlobalStats({
+          registeredUsers: 0,
+          guestUsers: 0,
+          onlineUsers: 0,
+          totalGames: 0,
+        });
+        return;
+      }
+      const data = snap.data() as Partial<AppStatsDoc>;
+      setGlobalStats({
+        registeredUsers: Math.max(0, Number(data.registeredUsers ?? 0)),
+        guestUsers: Math.max(0, Number(data.guestUsers ?? 0)),
+        onlineUsers: Math.max(0, Number(data.onlineUsers ?? 0)),
+        totalGames: Math.max(0, Number(data.totalGames ?? 0)),
+      });
+    } catch {
+      setStatsError('İstatistikler şu anda yüklenemedi.');
+    } finally {
+      setStatsLoading(false);
+    }
+  }, []);
+
+  const handleOpenStats = () => {
+    setStatsOpen(true);
+    void fetchGlobalStats();
+  };
+
+  const formatCount = (value: number | undefined): string => {
+    if (globalStats === null || value === undefined) return '—';
+    return new Intl.NumberFormat('tr-TR').format(value);
+  };
+
+  const totalPlayersCount = globalStats
+    ? globalStats.registeredUsers + globalStats.guestUsers
+    : undefined;
 
   const handleReloadApp = async () => {
     if (reloadingApp) return;
@@ -214,7 +269,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
       </section>
 
-      {/* Compact Share & App Update Actions */}
+      {/* Compact Bottom Utility Actions */}
       <div className="pt-1 flex flex-col items-center gap-2">
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           <button
@@ -246,12 +301,131 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <ExternalLink className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span>Diğer Oyunlar</span>
           </button>
+
+          <button
+            type="button"
+            onClick={handleOpenStats}
+            className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/8 text-xs font-medium text-gray-100 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <BarChart3 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>İstatistikler</span>
+          </button>
         </div>
 
         {reloadNotice && (
           <p className="text-[11px] text-amber-300/90 text-center">{reloadNotice}</p>
         )}
       </div>
+
+      {/* On-Demand Statistics Modal */}
+      {statsOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setStatsOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="stats-modal-title"
+            className="w-full max-w-md bg-[#1C2129] border border-white/10 rounded-t-2xl sm:rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[90dvh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-white/10 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <BarChart3 className="w-4 h-4 text-amber-400 shrink-0" />
+                <h2
+                  id="stats-modal-title"
+                  className="font-display text-lg font-semibold text-gray-100 truncate"
+                >
+                  İstatistikler
+                </h2>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void fetchGlobalStats()}
+                  disabled={statsLoading}
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-gray-400 hover:text-amber-300 hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50"
+                  aria-label="Yenile"
+                  title="Yenile"
+                >
+                  <RefreshCw className={`w-4 h-4 ${statsLoading ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatsOpen(false)}
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-100 hover:bg-white/5 transition-colors cursor-pointer"
+                  aria-label="Kapat"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-6 space-y-3 overflow-y-auto">
+              {statsError ? (
+                <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-between gap-3">
+                  <p className="text-xs text-red-200">{statsError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void fetchGlobalStats()}
+                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-medium text-gray-100 whitespace-nowrap cursor-pointer"
+                  >
+                    Tekrar Dene
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between text-xs text-gray-400">
+                    <span>Genel Durum</span>
+                    <span className="font-mono-tabular">
+                      Toplam {formatCount(totalPlayersCount)} oyuncu
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-xl bg-[#12151A] border border-white/8 px-3.5 py-3">
+                      <p className="text-xs text-gray-400 truncate">Kayıtlı Üye</p>
+                      <p className="text-xl font-mono-tabular font-semibold text-gray-100 mt-1">
+                        {statsLoading && globalStats === null
+                          ? '...'
+                          : formatCount(globalStats?.registeredUsers)}
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl bg-[#12151A] border border-white/8 px-3.5 py-3">
+                      <p className="text-xs text-gray-400 truncate">Misafir</p>
+                      <p className="text-xl font-mono-tabular font-semibold text-gray-100 mt-1">
+                        {statsLoading && globalStats === null
+                          ? '...'
+                          : formatCount(globalStats?.guestUsers)}
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl bg-[#12151A] border border-white/8 px-3.5 py-3">
+                      <p className="text-xs text-gray-400 truncate">Çevrim İçi</p>
+                      <p className="text-xl font-mono-tabular font-semibold text-emerald-300 mt-1">
+                        {statsLoading && globalStats === null
+                          ? '...'
+                          : formatCount(globalStats?.onlineUsers)}
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl bg-[#12151A] border border-white/8 px-3.5 py-3">
+                      <p className="text-xs text-gray-400 truncate">Yapılan Maç</p>
+                      <p className="text-xl font-mono-tabular font-semibold text-amber-300 mt-1">
+                        {statsLoading && globalStats === null
+                          ? '...'
+                          : formatCount(globalStats?.totalGames)}
+                      </p>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Other Games Modal */}
       {otherGamesOpen && (
