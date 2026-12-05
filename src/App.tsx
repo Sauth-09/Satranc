@@ -22,7 +22,7 @@ import {
   User as UserIcon,
   ArrowLeft,
 } from 'lucide-react';
-import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { MoveWdl } from 'maia3-js/web';
 import { ChessBoard } from './components/ChessBoard';
 import { ChessPiece } from './components/ChessPiece';
@@ -480,7 +480,11 @@ export function App() {
 
     const seatField = onlineGame.whiteUid === profile.uid ? 'whiteUid' : 'blackUid';
     const path = `games/${onlineGame.id}/messages`;
-    const q = query(collection(db, 'games', onlineGame.id, 'messages'), where(seatField, '==', profile.uid));
+    const q = query(
+      collection(db, 'games', onlineGame.id, 'messages'),
+      where(seatField, '==', profile.uid),
+      limit(100),
+    );
 
     return onSnapshot(
       q,

@@ -33,6 +33,12 @@ service cloud.firestore {
       return code is string && code.size() == 6 && code.matches('^[A-Z2-9]{6}$');
     }
 
+    function isValidPhotoUrl(url) {
+      return url is string
+        && url.size() <= 500
+        && (url == '' || url.matches('^https?://.*'));
+    }
+
     function isStatsAdmin() {
       return isSignedIn()
         && request.auth.token.email_verified == true
@@ -58,7 +64,7 @@ service cloud.firestore {
         && isValidId(data.uid)
         && data.uid == request.auth.uid
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
-        && data.photoUrl is string && data.photoUrl.size() <= 500
+        && isValidPhotoUrl(data.photoUrl)
         && isValidFriendCode(data.friendCode)
         && data.isOnline is bool
         && data.lastSeenAt is timestamp
@@ -80,7 +86,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['friendUid', 'displayName', 'photoUrl', 'friendCode', 'requestId', 'createdAt', 'updatedAt'])
         && isValidId(data.friendUid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
-        && data.photoUrl is string && data.photoUrl.size() <= 500
+        && isValidPhotoUrl(data.photoUrl)
         && isValidFriendCode(data.friendCode)
         && isValidId(data.requestId)
         && data.createdAt is timestamp
@@ -98,7 +104,7 @@ service cloud.firestore {
         ])
         && isValidId(data.fromUid)
         && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 60
-        && data.fromPhoto is string && data.fromPhoto.size() <= 500
+        && isValidPhotoUrl(data.fromPhoto)
         && isValidFriendCode(data.fromCode)
         && isValidId(data.toUid)
         && data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 60
@@ -464,6 +470,9 @@ service cloud.firestore {
             )
             && incoming().turn != existing().turn
             && incoming().moves.size() == existing().moves.size() + 1
+            && incoming().moves[incoming().moves.size() - 1] is string
+            && incoming().moves[incoming().moves.size() - 1].size() >= 4
+            && incoming().moves[incoming().moves.size() - 1].size() <= 24
             && incoming().drawOfferBy == ''
             && incoming().lastMoveAt == request.time
             && incoming().status in ['playing', 'finished']

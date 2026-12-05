@@ -96,5 +96,5 @@ export interface AppStatsDoc {
 export function isProfileOnline(profile: PublicProfile | null | undefined): boolean {
   if (!profile || !profile.isOnline || !profile.lastSeenAt) return false;
   const ageMs = Date.now() - profile.lastSeenAt.toMillis();
-  return ageMs <= 120_000;
+  return ageMs <= 180_000;
 }

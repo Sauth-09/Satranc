@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   query,
   runTransaction,
   serverTimestamp,
@@ -125,8 +126,17 @@ export function sanitizeDisplayName(name: string | null | undefined, email?: str
 }
 
 export function sanitizePhotoUrl(url: string | null | undefined): string {
-  const raw = (url || '').trim();
-  return raw.slice(0, 500);
+  const raw = (url || '').trim().slice(0, 500);
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return raw;
+    }
+  } catch {
+    // Reject malformed or non-HTTP(S) URLs
+  }
+  return '';
 }
 
 export function parseTimeControlMs(tc: TimeControlOption): { initialMs: number; incrementMs: number } {
@@ -432,10 +442,12 @@ export async function sendFriendRequestByCode(
     const qOut = query(
       collection(db, 'friendRequests'),
       where('fromUid', '==', myProfile.uid),
+      limit(50),
     );
     const qIn = query(
       collection(db, 'friendRequests'),
       where('toUid', '==', myProfile.uid),
+      limit(50),
     );
     const [outSnap, inSnap] = await Promise.all([getDocs(qOut), getDocs(qIn)]);
     const hasOutPending = outSnap.docs.some((d) => {
@@ -775,7 +787,11 @@ export async function cancelWaitingRoom(gameId: string): Promise<void> {
 
   if (cancelledHostUid) {
     try {
-      const q = query(collection(db, 'gameInvites'), where('fromUid', '==', cancelledHostUid));
+      const q = query(
+        collection(db, 'gameInvites'),
+        where('fromUid', '==', cancelledHostUid),
+        limit(25),
+      );
       const snap = await getDocs(q);
       const pendingForRoom = snap.docs.filter((d) => {
         const inv = d.data();

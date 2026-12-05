@@ -22,7 +22,7 @@ import {
   updateProfile,
   User,
 } from 'firebase/auth';
-import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 import {
   ensureUserProfile,
@@ -190,7 +190,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     const unsubFriends = onSnapshot(
-      collection(db, 'users', uid, 'friends'),
+      query(collection(db, 'users', uid, 'friends'), limit(100)),
       (snap) => {
         const list = snap.docs.map((d) => d.data() as FriendEntry);
         list.sort((a, b) => a.displayName.localeCompare(b.displayName, 'tr'));
@@ -200,7 +200,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     const unsubInReq = onSnapshot(
-      query(collection(db, 'friendRequests'), where('toUid', '==', uid)),
+      query(collection(db, 'friendRequests'), where('toUid', '==', uid), limit(50)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<FriendRequestDoc, 'id'>) }))
@@ -211,7 +211,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     const unsubOutReq = onSnapshot(
-      query(collection(db, 'friendRequests'), where('fromUid', '==', uid)),
+      query(collection(db, 'friendRequests'), where('fromUid', '==', uid), limit(50)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ id: d.id, ...(d.data() as Omit<FriendRequestDoc, 'id'>) }))
@@ -222,7 +222,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     const unsubInvites = onSnapshot(
-      query(collection(db, 'gameInvites'), where('toUid', '==', uid)),
+      query(collection(db, 'gameInvites'), where('toUid', '==', uid), limit(50)),
       (snap) => {
         const now = Date.now();
         const list = snap.docs
@@ -255,7 +255,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const unsubWhiteGames = onSnapshot(
-      query(collection(db, 'games'), where('whiteUid', '==', uid)),
+      query(collection(db, 'games'), where('whiteUid', '==', uid), limit(100)),
       (snap) => {
         whiteMap.clear();
         for (const d of snap.docs) {
@@ -267,7 +267,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     const unsubBlackGames = onSnapshot(
-      query(collection(db, 'games'), where('blackUid', '==', uid)),
+      query(collection(db, 'games'), where('blackUid', '==', uid), limit(100)),
       (snap) => {
         blackMap.clear();
         for (const d of snap.docs) {
@@ -279,7 +279,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     const unsubHostGames = onSnapshot(
-      query(collection(db, 'games'), where('hostUid', '==', uid)),
+      query(collection(db, 'games'), where('hostUid', '==', uid), limit(100)),
       (snap) => {
         hostMap.clear();
         for (const d of snap.docs) {
@@ -313,7 +313,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    const activeIds = new Set(rawFriends.map((f) => f.friendUid));
+    const watchedFriends = rawFriends.slice(0, 50);
+    const activeIds = new Set(watchedFriends.map((f) => f.friendUid));
 
     // Unsubscribe removed friends
     for (const [uidKey, unsub] of unsubsMap.entries()) {
@@ -336,8 +337,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return changed ? next : prev;
     });
 
-    // Subscribe only to newly added friends
-    for (const f of rawFriends) {
+    // Subscribe only to newly added friends (bounded)
+    for (const f of watchedFriends) {
       if (unsubsMap.has(f.friendUid)) continue;
       const unsub = onSnapshot(
         doc(db, 'publicProfiles', f.friendUid),
@@ -385,7 +386,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [friendProfiles, rawFriends, user]);
 
-  // Presence heartbeat every 40 seconds + visibility/pagehide transition tracking
+  // Presence heartbeat every 120 seconds (with freshness check) + visibility/pagehide transition tracking
   const hasProfile = Boolean(profile);
   useEffect(() => {
     if (!user || !hasProfile) return;
@@ -398,11 +399,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           lastPresenceRef.current = true;
           void syncPresenceTransition(current, true);
         } else {
+          const lastSeenMs = current.lastSeenAt?.toMillis?.() ?? 0;
+          if (lastSeenMs > 0 && Date.now() - lastSeenMs < 100_000) return;
           lastPresenceRef.current = true;
           updatePresence(current, true).catch(() => {});
         }
       }
-    }, 40_000);
+    }, 120_000);
 
     const handleVisibility = () => {
       const current = profileRef.current;
