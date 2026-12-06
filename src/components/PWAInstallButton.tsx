@@ -3,13 +3,10 @@ import { Download, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 export const PWAInstallButton: React.FC = () => {
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS, isAndroid, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
 
-  const isAndroid =
-    typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
-
-  if (isInstalled || !isAndroid) return null;
+  if (isInstalled || (!isAndroid && !isIOS && !isInstallable)) return null;
 
   const handleClick = () => {
     if (isInstallable) {

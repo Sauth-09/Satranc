@@ -11,9 +11,14 @@ interface FullscreenElement extends HTMLElement {
   webkitRequestFullscreen?: () => Promise<void> | void;
 }
 
-function checkIsOSFullscreenPWA(): boolean {
+function checkIsInstalledPWA(): boolean {
   if (typeof window === 'undefined') return false;
-  return window.matchMedia('(display-mode: fullscreen)').matches;
+  return (
+    window.matchMedia('(display-mode: fullscreen)').matches ||
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.matchMedia('(display-mode: minimal-ui)').matches ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true
+  );
 }
 
 function checkFullscreenSupported(): boolean {
@@ -36,27 +41,31 @@ function getIsFullscreen(): boolean {
 }
 
 export const FullscreenButton: React.FC = () => {
-  const [isOSFullscreen, setIsOSFullscreen] = useState<boolean>(() => checkIsOSFullscreenPWA());
+  const [isInstalledPWA, setIsInstalledPWA] = useState<boolean>(() => checkIsInstalledPWA());
   const [supported] = useState<boolean>(() => checkFullscreenSupported());
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() => getIsFullscreen());
 
   useEffect(() => {
-    const fullscreenQuery = window.matchMedia('(display-mode: fullscreen)');
-    const handleDisplayChange = () => setIsOSFullscreen(checkIsOSFullscreenPWA());
+    const displayQueries = [
+      window.matchMedia('(display-mode: fullscreen)'),
+      window.matchMedia('(display-mode: standalone)'),
+      window.matchMedia('(display-mode: minimal-ui)'),
+    ];
+    const handleDisplayChange = () => setIsInstalledPWA(checkIsInstalledPWA());
     const handleFullscreenChange = () => setIsFullscreen(getIsFullscreen());
 
-    fullscreenQuery.addEventListener('change', handleDisplayChange);
+    displayQueries.forEach((mq) => mq.addEventListener('change', handleDisplayChange));
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
 
     return () => {
-      fullscreenQuery.removeEventListener('change', handleDisplayChange);
+      displayQueries.forEach((mq) => mq.removeEventListener('change', handleDisplayChange));
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
     };
   }, []);
 
-  if (isOSFullscreen || !supported) return null;
+  if (isInstalledPWA || !supported) return null;
 
   const handleToggleFullscreen = async () => {
     const doc = document as FullscreenDocument;
