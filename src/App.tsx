@@ -1639,13 +1639,13 @@ export function App() {
       <div
         className={
           embedded
-            ? 'flex items-center justify-between gap-3 px-3 py-2 border-b border-white/8 bg-[#1C2129]'
-            : 'flex items-center justify-between gap-3 px-3 py-2 desktop:py-1.5 rounded-xl bg-[#1C2129] border border-white/8'
+            ? 'flex items-center justify-between gap-2.5 px-3 py-1.5 border-t border-white/8 bg-[#1C2129]'
+            : 'flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-xl bg-[#1C2129] border border-white/8'
         }
       >
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div
-            className={`w-7 h-7 rounded-lg border p-1 shrink-0 ${
+            className={`w-6 h-6 rounded-md border p-0.5 shrink-0 ${
               side === 'b'
                 ? 'bg-[#F4F4F5] border-white/30 shadow-xs'
                 : 'bg-[#12151A] border-white/15'
@@ -1655,7 +1655,7 @@ export function App() {
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-sm font-semibold text-gray-100 truncate">
+              <span className="text-[13px] sm:text-sm font-semibold text-gray-100 truncate">
                 {getPlayerLabel(side)}
               </span>
               {isOnlineOpponent && (
@@ -1682,7 +1682,7 @@ export function App() {
 
         {showClock && (
           <div
-            className={`px-3 py-1 rounded-lg font-mono-tabular text-base font-semibold shrink-0 border ${
+            className={`px-2.5 py-0.5 rounded-md font-mono-tabular text-sm font-semibold shrink-0 border ${
               isTurn
                 ? 'bg-amber-400/15 text-amber-300 border-amber-400/30'
                 : 'bg-[#12151A] text-gray-300 border-white/8'
@@ -1725,12 +1725,12 @@ export function App() {
 
     return (
       <div className="rounded-xl bg-[#1C2129] border border-white/8 overflow-hidden">
-        {renderPlayerRow(topColor, true)}
-
         <div className="grid grid-cols-2 divide-x divide-white/8">
           {renderCapturedSide(leftLabel, leftGroups, leftPieceColor, leftAdv, 'gain')}
           {renderCapturedSide(rightLabel, rightGroups, rightPieceColor, rightAdv, 'loss')}
         </div>
+
+        {renderPlayerRow(topColor, true)}
       </div>
     );
   };
