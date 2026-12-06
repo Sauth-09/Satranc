@@ -1,14 +1,30 @@
-import React, { useState, useMemo } from 'react';
+import React, { createContext, useContext, useState, useMemo } from 'react';
 import { Chess, Color, Move, PieceSymbol, Square } from 'chess.js';
 import { ChessPiece } from './ChessPiece';
 
-export type BoardTheme = 'walnut' | 'green' | 'slate' | 'ebony';
+export type BoardTheme =
+  | 'walnut'
+  | 'green'
+  | 'slate'
+  | 'ebony'
+  | 'marble'
+  | 'ocean'
+  | 'mahogany'
+  | 'plum';
 
-const BOARD_THEMES: Record<
-  BoardTheme,
-  { light: string; dark: string; coordLight: string; coordDark: string; frame: string; border: string }
-> = {
+export interface BoardThemePalette {
+  label: string;
+  light: string;
+  dark: string;
+  coordLight: string;
+  coordDark: string;
+  frame: string;
+  border: string;
+}
+
+export const BOARD_THEMES: Record<BoardTheme, BoardThemePalette> = {
   walnut: {
+    label: 'Ceviz',
     light: '#F0D9B5',
     dark: '#B58863',
     coordLight: '#7C5A3B',
@@ -17,6 +33,7 @@ const BOARD_THEMES: Record<
     border: '#4A3728',
   },
   green: {
+    label: 'Turnuva',
     light: '#EEEED2',
     dark: '#769656',
     coordLight: '#4F6936',
@@ -25,6 +42,7 @@ const BOARD_THEMES: Record<
     border: '#32442E',
   },
   slate: {
+    label: 'Kayrak',
     light: '#DCE1E8',
     dark: '#6F8095',
     coordLight: '#3E4C5E',
@@ -33,6 +51,7 @@ const BOARD_THEMES: Record<
     border: '#303B4B',
   },
   ebony: {
+    label: 'Abanoz',
     light: '#C5CAD2',
     dark: '#4F5764',
     coordLight: '#353B45',
@@ -40,7 +59,72 @@ const BOARD_THEMES: Record<
     frame: '#171A20',
     border: '#2D323D',
   },
+  marble: {
+    label: 'Mermer',
+    light: '#F4F1EA',
+    dark: '#938C82',
+    coordLight: '#5C564E',
+    coordDark: '#F7F5EF',
+    frame: '#23211E',
+    border: '#423E38',
+  },
+  ocean: {
+    label: 'Okyanus',
+    light: '#DEEBF4',
+    dark: '#4F7A9E',
+    coordLight: '#2E5270',
+    coordDark: '#F0F6FA',
+    frame: '#142230',
+    border: '#274059',
+  },
+  mahogany: {
+    label: 'Maun',
+    light: '#F3DFC8',
+    dark: '#8C3F35',
+    coordLight: '#61251E',
+    coordDark: '#F9ECE0',
+    frame: '#291412',
+    border: '#4D2723',
+  },
+  plum: {
+    label: 'Mürdüm',
+    light: '#EAE4F0',
+    dark: '#75608A',
+    coordLight: '#4B3B5C',
+    coordDark: '#F4F0F8',
+    frame: '#201929',
+    border: '#3C2E4C',
+  },
 };
+
+export const BOARD_THEME_OPTIONS: { value: BoardTheme; label: string; palette: BoardThemePalette }[] =
+  (
+    [
+      'walnut',
+      'green',
+      'slate',
+      'ebony',
+      'marble',
+      'ocean',
+      'mahogany',
+      'plum',
+    ] as BoardTheme[]
+  ).map((value) => ({
+    value,
+    label: BOARD_THEMES[value].label,
+    palette: BOARD_THEMES[value],
+  })).map((item) => item);
+
+const BoardThemeContext = createContext<BoardTheme>('walnut');
+
+export const BoardThemeProvider: React.FC<{ value: BoardTheme; children: React.ReactNode }> = ({
+  value,
+  children,
+}) => <BoardThemeContext.Provider value={value}>{children}</BoardThemeContext.Provider>;
+
+export function useBoardTheme(): BoardTheme {
+  return useContext(BoardThemeContext);
+}
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'] as const;
@@ -214,7 +298,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     setPromotionPending(null);
   };
 
-  const palette = BOARD_THEMES[theme];
+  const palette = BOARD_THEMES[theme] ?? BOARD_THEMES.walnut;
   const displayRanks = flipped ? [...RANKS].reverse() : RANKS;
   const displayFiles = flipped ? [...FILES].reverse() : FILES;
 

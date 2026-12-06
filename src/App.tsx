@@ -23,8 +23,8 @@ import {
 } from 'lucide-react';
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { MoveWdl } from 'maia3-js/web';
-import { ChessBoard } from './components/ChessBoard';
-import { ChessPiece } from './components/ChessPiece';
+import { BoardThemeProvider, ChessBoard } from './components/ChessBoard';
+import { ChessPiece, PieceSetProvider } from './components/ChessPiece';
 import { GameConfig, NewGameModal, TimeControlOption } from './components/NewGameModal';
 import { InfoModal, InfoTopic } from './components/InfoModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -1937,7 +1937,9 @@ export function App() {
   );
 
   return (
-    <div className="min-h-dvh flex flex-col bg-[#12151A] text-gray-100">
+    <BoardThemeProvider value={settings.boardTheme}>
+      <PieceSetProvider value={settings.pieceSet ?? 'classic'}>
+        <div className="min-h-dvh flex flex-col bg-[#12151A] text-gray-100">
       {/* 3-Zone Top Bar */}
       <header className="border-b border-white/8 bg-[#12151A] pt-[env(safe-area-inset-top)] shrink-0">
         <div className="max-w-[1200px] mx-auto px-3 sm:px-6 h-14 sm:h-16 desktop:h-14 short-landscape:h-11 flex items-center justify-between gap-3 md:gap-4 lg:gap-8">
@@ -2794,6 +2796,8 @@ export function App() {
       />
       <OfflineIndicator />
     </div>
+      </PieceSetProvider>
+    </BoardThemeProvider>
   );
 }
 

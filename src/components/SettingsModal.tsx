@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { X, RotateCcw, BookOpen, Hash, Scale, Bell } from 'lucide-react';
 import { AppSettings, DEFAULT_SETTINGS } from '../types/settings';
-import { BoardTheme } from './ChessBoard';
+import { BOARD_THEME_OPTIONS, BOARD_THEMES } from './ChessBoard';
+import { ChessPiece, PIECE_SET_OPTIONS } from './ChessPiece';
 import { PWAInstallButton } from './PWAInstallButton';
 import { InfoTopic } from './InfoModal';
 import {
@@ -172,30 +173,106 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <section className="space-y-4">
             <h3 className="text-xs font-semibold text-amber-400">Tahta ve Görünüm</h3>
 
+            {/* Live Preview Strip */}
+            {(() => {
+              const previewPalette = BOARD_THEMES[settings.boardTheme] ?? BOARD_THEMES.walnut;
+              const previewPieces: { type: 'k' | 'n' | 'q' | 'r'; color: 'w' | 'b'; isLight: boolean }[] = [
+                { type: 'k', color: 'w', isLight: true },
+                { type: 'n', color: 'w', isLight: false },
+                { type: 'q', color: 'b', isLight: true },
+                { type: 'r', color: 'b', isLight: false },
+              ];
+              return (
+                <div
+                  style={{
+                    backgroundColor: previewPalette.frame,
+                    borderColor: previewPalette.border,
+                  }}
+                  className="p-2 rounded-xl border"
+                  aria-label="Seçili tahta ve taş önizlemesi"
+                >
+                  <div className="grid grid-cols-4 rounded-lg overflow-hidden ring-1 ring-black/35">
+                    {previewPieces.map((sq, idx) => (
+                      <div
+                        key={idx}
+                        style={{
+                          backgroundColor: sq.isLight ? previewPalette.light : previewPalette.dark,
+                        }}
+                        className="h-12 sm:h-14 flex items-center justify-center p-1.5"
+                      >
+                        <ChessPiece
+                          type={sq.type}
+                          color={sq.color}
+                          pieceSet={settings.pieceSet}
+                          className="w-9 h-9 sm:w-10 sm:h-10"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
             <div>
               <label className="block text-sm font-medium text-gray-100 mb-2">Tahta Teması</label>
-              <div className="grid grid-cols-2 min-[380px]:grid-cols-4 gap-1.5 p-1 bg-[#12151A] rounded-lg border border-white/6">
-                {(
-                  [
-                    { value: 'walnut', label: 'Ceviz' },
-                    { value: 'green', label: 'Turnuva' },
-                    { value: 'slate', label: 'Kayrak' },
-                    { value: 'ebony', label: 'Abanoz' },
-                  ] as { value: BoardTheme; label: string }[]
-                ).map((th) => (
-                  <button
-                    key={th.value}
-                    type="button"
-                    onClick={() => update('boardTheme', th.value)}
-                    className={`min-h-[40px] py-1.5 px-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                      settings.boardTheme === th.value
-                        ? 'bg-[#262C36] text-white shadow-sm'
-                        : 'text-gray-400 hover:text-gray-200'
-                    }`}
-                  >
-                    {th.label}
-                  </button>
-                ))}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 bg-[#12151A] rounded-xl border border-white/8">
+                {BOARD_THEME_OPTIONS.map((th) => {
+                  const active = settings.boardTheme === th.value;
+                  return (
+                    <button
+                      key={th.value}
+                      type="button"
+                      onClick={() => update('boardTheme', th.value)}
+                      className={`min-h-[42px] py-1.5 px-3 sm:px-2.5 rounded-lg flex items-center justify-start gap-2.5 sm:gap-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'bg-[#262C36] text-white ring-1 ring-amber-400/70 shadow-sm'
+                          : 'text-gray-300 hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      <span
+                        className="grid grid-cols-2 w-4 h-4 rounded-[3px] overflow-hidden border border-black/35 shrink-0"
+                        aria-hidden="true"
+                      >
+                        <span style={{ backgroundColor: th.palette.light }} />
+                        <span style={{ backgroundColor: th.palette.dark }} />
+                        <span style={{ backgroundColor: th.palette.dark }} />
+                        <span style={{ backgroundColor: th.palette.light }} />
+                      </span>
+                      <span>{th.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-100 mb-2">Taş Tasarımı</label>
+              <div className="flex flex-wrap justify-center gap-1.5 p-1.5 bg-[#12151A] rounded-xl border border-white/8">
+                {PIECE_SET_OPTIONS.map((ps) => {
+                  const active = (settings.pieceSet ?? 'classic') === ps.value;
+                  return (
+                    <button
+                      key={ps.value}
+                      type="button"
+                      onClick={() => update('pieceSet', ps.value)}
+                      className={`w-[calc(33.333%-4px)] sm:w-[calc(20%-5px)] min-h-[60px] py-1.5 px-1.5 rounded-lg flex flex-col items-center justify-center gap-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'bg-[#262C36] text-white ring-1 ring-amber-400/70 shadow-sm'
+                          : 'text-gray-300 hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      <span className="flex items-center justify-center gap-1" aria-hidden="true">
+                        <span className="w-6 h-6 rounded bg-[#181C22] border border-white/10 p-0.5 flex items-center justify-center">
+                          <ChessPiece type="n" color="w" pieceSet={ps.value} />
+                        </span>
+                        <span className="w-6 h-6 rounded bg-[#F4F4F5] border border-white/25 p-0.5 flex items-center justify-center">
+                          <ChessPiece type="k" color="b" pieceSet={ps.value} />
+                        </span>
+                      </span>
+                      <span>{ps.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

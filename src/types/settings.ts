@@ -1,10 +1,12 @@
 import { BoardTheme } from '../components/ChessBoard';
+import { PieceSet } from '../components/ChessPiece';
 
 export interface AppSettings {
   maiaElo: number;
   temperature: number;
   botDelayMs: number;
   boardTheme: BoardTheme;
+  pieceSet: PieceSet;
   showCoordinates: boolean;
   showLegalMoves: boolean;
   showLastMove: boolean;
@@ -21,6 +23,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   temperature: 0.15,
   botDelayMs: 350,
   boardTheme: 'walnut',
+  pieceSet: 'classic',
   showCoordinates: true,
   showLegalMoves: true,
   showLastMove: true,
