@@ -20,7 +20,6 @@ import {
   Home,
   Gamepad2,
   User as UserIcon,
-  ArrowLeft,
 } from 'lucide-react';
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { MoveWdl } from 'maia3-js/web';
@@ -1719,7 +1718,9 @@ export function App() {
 
   const renderQuickActionsGrid = (visibilityClass: string) => (
     <div
-      className={`${visibilityClass} grid-cols-5 gap-1 p-1.5 rounded-xl bg-[#1C2129] border border-white/8`}
+      className={`${visibilityClass} ${
+        config.mode === 'online' ? 'grid-cols-4' : 'grid-cols-5'
+      } gap-1 p-1.5 rounded-xl bg-[#1C2129] border border-white/8`}
     >
       {config.mode === 'online' ? (
         <button
@@ -1743,20 +1744,7 @@ export function App() {
         </button>
       )}
 
-      {config.mode === 'online' ? (
-        <button
-          type="button"
-          onClick={() => setFriendsOpen(true)}
-          className="min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-0.5 rounded-lg text-[10px] min-[375px]:text-[11px] font-medium text-gray-300 active:bg-white/10"
-        >
-          <Users className="w-4 h-4 shrink-0" />
-          <span className="truncate max-w-full">
-            {pendingNotificationsCount > 0
-              ? `Arkadaş (${pendingNotificationsCount})`
-              : 'Arkadaşlar'}
-          </span>
-        </button>
-      ) : (
+      {config.mode !== 'online' && (
         <button
           type="button"
           onClick={handleHint}
@@ -1808,7 +1796,6 @@ export function App() {
             onClick={() => navigateToScreen('home')}
             className="inline-flex items-center gap-1.5 font-display text-2xl sm:text-[28px] short-landscape:text-xl font-bold tracking-tight text-gray-100 hover:text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {screen === 'play' && <ArrowLeft className="w-4 h-4 md:hidden text-gray-400" />}
             <span>Satranç</span>
           </button>
 
@@ -2151,7 +2138,11 @@ export function App() {
             )}
 
             {/* Desktop Action Toolbar */}
-            <div className="hidden lg:grid px-4 py-2.5 border-b border-white/8 grid-cols-5 gap-1.5">
+            <div
+              className={`hidden lg:grid px-4 py-2.5 border-b border-white/8 ${
+                config.mode === 'online' ? 'grid-cols-4' : 'grid-cols-5'
+              } gap-1.5`}
+            >
               {config.mode === 'online' ? (
                 <button
                   type="button"
@@ -2178,17 +2169,7 @@ export function App() {
                 </button>
               )}
 
-              {config.mode === 'online' ? (
-                <button
-                  type="button"
-                  onClick={() => setFriendsOpen(true)}
-                  className="min-h-[42px] flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-xs font-medium text-gray-300 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
-                  title="Arkadaşlar"
-                >
-                  <Users className="w-4 h-4" />
-                  <span>Arkadaşlar</span>
-                </button>
-              ) : (
+              {config.mode !== 'online' && (
                 <button
                   type="button"
                   onClick={handleHint}
