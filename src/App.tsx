@@ -276,6 +276,16 @@ export function App() {
   const prevChatLenRef = useRef<number>(0);
   const timeoutClaimedForRef = useRef<string | null>(null);
   const activeTabRef = useRef<PanelTab>(activeTab);
+  const myOnlineGamesRef = useRef<OnlineGameDoc[]>(myOnlineGames);
+  const onlineGameRef = useRef<OnlineGameDoc | null>(onlineGame);
+
+  useEffect(() => {
+    myOnlineGamesRef.current = myOnlineGames;
+  }, [myOnlineGames]);
+
+  useEffect(() => {
+    onlineGameRef.current = onlineGame;
+  }, [onlineGame]);
 
   const handleSettingsChange = useCallback((next: AppSettings) => {
     setSettings(next);
@@ -313,30 +323,47 @@ export function App() {
     }
   }, [config.mode, screen]);
 
-  const enterOnlineGame = useCallback((gameId: string, tc: TimeControlOption) => {
-    setActiveLocalGameId(null);
-    setOnlineGameId(gameId);
-    setOnlineGame(null);
-    setOpponentProfile(null);
-    setChatMessages([]);
-    setUnreadChatCount(0);
-    setReviewIndex(null);
-    setHintMove(null);
-    setBotThinking(false);
-    setOnlineJoinError(null);
-    setPendingRoomCode(null);
-    prevOnlineMovesLenRef.current = 0;
-    prevOnlineStatusRef.current = null;
-    prevChatLenRef.current = 0;
-    timeoutClaimedForRef.current = null;
-    setRoomCodeInUrl(gameId);
-    setConfig((prev) => ({
-      ...prev,
-      mode: 'online',
-      timeControl: tc,
-    }));
-    setScreen('play');
-  }, []);
+  const enterOnlineGame = useCallback(
+    (gameId: string, tc: TimeControlOption, initialGame?: OnlineGameDoc | null) => {
+      const resolvedGame =
+        initialGame ??
+        myOnlineGamesRef.current.find((g) => g.id === gameId) ??
+        (onlineGameRef.current?.id === gameId ? onlineGameRef.current : null);
+
+      setActiveLocalGameId(null);
+      setOnlineGameId(gameId);
+      setOnlineGame(resolvedGame);
+      if (!resolvedGame || onlineGameRef.current?.id !== gameId) {
+        setOpponentProfile(null);
+        setChatMessages([]);
+        setUnreadChatCount(0);
+        prevChatLenRef.current = 0;
+      }
+      setReviewIndex(null);
+      setHintMove(null);
+      setBotThinking(false);
+      setOnlineJoinError(null);
+      setPendingRoomCode(null);
+      prevOnlineMovesLenRef.current = resolvedGame?.moves.length ?? 0;
+      prevOnlineStatusRef.current = resolvedGame?.status ?? null;
+      timeoutClaimedForRef.current = null;
+
+      if (resolvedGame && profile) {
+        const myColor: Color = resolvedGame.whiteUid === profile.uid ? 'w' : 'b';
+        setHumanColor(myColor);
+        setFlipped(myColor === 'b');
+      }
+
+      setRoomCodeInUrl(gameId);
+      setConfig((prev) => ({
+        ...prev,
+        mode: 'online',
+        timeControl: resolvedGame?.timeControl ?? tc,
+      }));
+      setScreen('play');
+    },
+    [profile],
+  );
 
   // Auto-join room from URL ?oda=... once authenticated
   useEffect(() => {
@@ -346,7 +373,7 @@ export function App() {
     joinOnlineRoom(pendingRoomCode, profile)
       .then((joined) => {
         if (cancelled) return;
-        enterOnlineGame(joined.id, joined.timeControl);
+        enterOnlineGame(joined.id, joined.timeControl, joined);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -360,9 +387,11 @@ export function App() {
     };
   }, [authReady, enterOnlineGame, pendingRoomCode, profile, user]);
 
-  // Subscribe to active online game document
+  // Subscribe to active online game document whenever actively viewing the play screen
   useEffect(() => {
-    if (config.mode !== 'online' || !onlineGameId || !user || !profile) return;
+    if (screen !== 'play' || config.mode !== 'online' || !onlineGameId || !user || !profile) {
+      return;
+    }
 
     const path = `games/${onlineGameId}`;
     const unsubscribe = onSnapshot(
@@ -421,7 +450,7 @@ export function App() {
         ) {
           joinOnlineRoom(data.rematchGameId, profile)
             .then((nextGame) => {
-              enterOnlineGame(nextGame.id, nextGame.timeControl);
+              enterOnlineGame(nextGame.id, nextGame.timeControl, nextGame);
             })
             .catch(() => {});
         }
@@ -435,6 +464,7 @@ export function App() {
     enterOnlineGame,
     onlineGameId,
     profile,
+    screen,
     settings.soundAlerts,
     settings.soundMove,
     user,
@@ -449,7 +479,7 @@ export function App() {
   }, [onlineGame, profile]);
 
   useEffect(() => {
-    if (config.mode !== 'online' || !opponentUid || !user) {
+    if (screen !== 'play' || config.mode !== 'online' || !opponentUid || !user) {
       setOpponentProfile(null);
       return;
     }
@@ -464,24 +494,28 @@ export function App() {
       },
       (error) => handleFirestoreError(error, OperationType.GET, path),
     );
-  }, [config.mode, opponentUid, user]);
+  }, [config.mode, opponentUid, screen, user]);
 
   // Subscribe to in-match quick chat messages
+  const activeOnlineChatGameId = onlineGame?.id ?? null;
+  const activeOnlineWhiteUid = onlineGame?.whiteUid ?? '';
+  const activeOnlineBlackUid = onlineGame?.blackUid ?? '';
   useEffect(() => {
     if (
+      screen !== 'play' ||
       config.mode !== 'online' ||
-      !onlineGame ||
+      !activeOnlineChatGameId ||
       !profile ||
-      !onlineGame.whiteUid ||
-      !onlineGame.blackUid
+      !activeOnlineWhiteUid ||
+      !activeOnlineBlackUid
     ) {
       return;
     }
 
-    const seatField = onlineGame.whiteUid === profile.uid ? 'whiteUid' : 'blackUid';
-    const path = `games/${onlineGame.id}/messages`;
+    const seatField = activeOnlineWhiteUid === profile.uid ? 'whiteUid' : 'blackUid';
+    const path = `games/${activeOnlineChatGameId}/messages`;
     const q = query(
-      collection(db, 'games', onlineGame.id, 'messages'),
+      collection(db, 'games', activeOnlineChatGameId, 'messages'),
       where(seatField, '==', profile.uid),
       limit(100),
     );
@@ -511,7 +545,14 @@ export function App() {
       },
       (error) => handleFirestoreError(error, OperationType.LIST, path),
     );
-  }, [config.mode, onlineGame, profile]);
+  }, [
+    activeOnlineBlackUid,
+    activeOnlineChatGameId,
+    activeOnlineWhiteUid,
+    config.mode,
+    profile,
+    screen,
+  ]);
 
   useEffect(() => {
     activeTabRef.current = activeTab;
@@ -794,7 +835,7 @@ export function App() {
       if (item.source === 'local' && item.localSlot) {
         resumeLocalGame(item.localSlot);
       } else if (item.source === 'online' && item.onlineGame) {
-        enterOnlineGame(item.onlineGame.id, item.onlineGame.timeControl);
+        enterOnlineGame(item.onlineGame.id, item.onlineGame.timeControl, item.onlineGame);
       }
     },
     [enterOnlineGame, resumeLocalGame],
@@ -1760,7 +1801,7 @@ export function App() {
   return (
     <div className="min-h-dvh flex flex-col bg-[#12151A] text-gray-100">
       {/* 3-Zone Top Bar */}
-      <header className="border-b border-white/8 bg-[#12151A] shrink-0">
+      <header className="border-b border-white/8 bg-[#12151A] pt-[env(safe-area-inset-top)] shrink-0">
         <div className="max-w-[1200px] mx-auto px-3 sm:px-6 h-14 sm:h-16 desktop:h-14 short-landscape:h-11 flex items-center justify-between gap-3 md:gap-4 lg:gap-8">
           <button
             type="button"
@@ -1921,7 +1962,7 @@ export function App() {
             onGoHome={() => navigateToScreen('home')}
             onResumeGame={handleResumeUnifiedGame}
             onReviewLocalGame={resumeLocalGame}
-            onReviewOnlineGame={(game) => enterOnlineGame(game.id, game.timeControl)}
+            onReviewOnlineGame={(game) => enterOnlineGame(game.id, game.timeControl, game)}
             onDeleteLocalGame={handleDeleteLocalGame}
             onCancelOnlineRoom={handleCancelOnlineRoom}
             onJoinedOnlineGame={enterOnlineGame}
@@ -1950,7 +1991,7 @@ export function App() {
                 onJoinedGame={(gameId) => {
                   if (profile) {
                     void joinOnlineRoom(gameId, profile)
-                      .then((g) => enterOnlineGame(g.id, g.timeControl))
+                      .then((g) => enterOnlineGame(g.id, g.timeControl, g))
                       .catch(() => {});
                   }
                 }}
@@ -2420,7 +2461,7 @@ export function App() {
       {screen !== 'home' && (
         <nav
           aria-label="Ana gezinme"
-          className="md:hidden fixed bottom-0 inset-x-0 z-40 h-16 short-landscape:h-12 pb-[env(safe-area-inset-bottom)] bg-[#171B22]/95 backdrop-blur-md border-t border-white/10 grid grid-cols-4"
+          className="md:hidden fixed bottom-0 inset-x-0 z-40 h-[calc(4rem+env(safe-area-inset-bottom))] short-landscape:h-[calc(3rem+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-[#171B22]/95 backdrop-blur-md border-t border-white/10 grid grid-cols-4"
         >
           <button
             type="button"
@@ -2565,7 +2606,7 @@ export function App() {
         onJoinedGame={(gameId) => {
           if (profile) {
             void joinOnlineRoom(gameId, profile)
-              .then((g) => enterOnlineGame(g.id, g.timeControl))
+              .then((g) => enterOnlineGame(g.id, g.timeControl, g))
               .catch(() => {});
           }
         }}
@@ -2592,7 +2633,7 @@ export function App() {
         onJoinedGame={(gameId) => {
           if (profile) {
             void joinOnlineRoom(gameId, profile)
-              .then((g) => enterOnlineGame(g.id, g.timeControl))
+              .then((g) => enterOnlineGame(g.id, g.timeControl, g))
               .catch(() => {});
           }
         }}
