@@ -51,6 +51,7 @@ import {
   requestOrAcceptRematch,
   resignOnline,
   respondDrawOnline,
+  sanitizeDisplayName,
   submitOnlineMove,
 } from './services/onlineService';
 import {
@@ -200,6 +201,8 @@ export function App() {
   const {
     user,
     profile,
+    cachedProfile,
+    authHint,
     authReady,
     friends,
     incomingRequests,
@@ -1526,7 +1529,12 @@ export function App() {
     () => mergeStats(localStats, onlineStats),
     [localStats, onlineStats],
   );
-  const effectiveDisplayName = user && profile ? profile.displayName : guestName;
+  const resolvedAuthName =
+    profile?.displayName ??
+    (user?.displayName ? sanitizeDisplayName(user.displayName) : null) ??
+    (!authReady ? cachedProfile?.displayName ?? null : null);
+  const homeDisplayName =
+    resolvedAuthName ?? (!authReady && authHint !== 'signed_out' ? null : guestName);
   const onlineFriendsCount = useMemo(
     () => friends.filter((f) => isFriendOnline(f.friendUid)).length,
     [friends, isFriendOnline],
@@ -2025,8 +2033,8 @@ export function App() {
 
         {screen === 'home' && (
           <HomeView
-            displayName={effectiveDisplayName}
-            isSignedIn={Boolean(user && profile)}
+            displayName={homeDisplayName}
+            isSignedIn={Boolean((user && profile) || (!authReady && cachedProfile))}
             canEditGlobalStats={Boolean(
               user?.email &&
                 user.emailVerified &&

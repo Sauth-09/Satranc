@@ -43,10 +43,75 @@ import {
 } from '../types/online';
 
 export type AuthProviderKind = 'anonymous' | 'password' | 'google';
+export type AuthStateHint = 'signed_in' | 'signed_out' | null;
+
+export interface CachedAuthProfile {
+  uid: string;
+  displayName: string;
+  friendCode?: string;
+  photoUrl?: string;
+  isAnonymous?: boolean;
+}
+
+const CACHED_PROFILE_KEY = 'satranc_cached_profile_v1';
+const AUTH_HINT_KEY = 'satranc_auth_hint_v1';
+
+function loadCachedAuthProfile(): CachedAuthProfile | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(CACHED_PROFILE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedAuthProfile>;
+    if (!parsed?.uid || !parsed?.displayName) return null;
+    return {
+      uid: String(parsed.uid),
+      displayName: sanitizeDisplayName(String(parsed.displayName)),
+      friendCode: typeof parsed.friendCode === 'string' ? parsed.friendCode : undefined,
+      photoUrl: sanitizePhotoUrl(parsed.photoUrl),
+      isAnonymous: Boolean(parsed.isAnonymous),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedAuthProfile(next: CachedAuthProfile | null): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (!next) {
+      window.localStorage.removeItem(CACHED_PROFILE_KEY);
+      return;
+    }
+    window.localStorage.setItem(CACHED_PROFILE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadAuthHint(): AuthStateHint {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(AUTH_HINT_KEY);
+    return raw === 'signed_in' || raw === 'signed_out' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveAuthHint(next: Exclude<AuthStateHint, null>): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    window.localStorage.setItem(AUTH_HINT_KEY, next);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 interface AuthContextValue {
   user: User | null;
   profile: PublicProfile | null;
+  cachedProfile: CachedAuthProfile | null;
+  authHint: AuthStateHint;
   authReady: boolean;
   signingIn: boolean;
   authError: string | null;
@@ -126,6 +191,10 @@ function resolveProviderKind(user: User | null): AuthProviderKind | null {
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<PublicProfile | null>(null);
+  const [cachedProfile, setCachedProfile] = useState<CachedAuthProfile | null>(() =>
+    loadCachedAuthProfile(),
+  );
+  const [authHint, setAuthHint] = useState<AuthStateHint>(() => loadAuthHint());
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [signingIn, setSigningIn] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -149,7 +218,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     profileRef.current = profile;
-  }, [profile]);
+    if (profile) {
+      const snapshot: CachedAuthProfile = {
+        uid: profile.uid,
+        displayName: sanitizeDisplayName(profile.displayName),
+        friendCode: profile.friendCode,
+        photoUrl: sanitizePhotoUrl(profile.photoUrl),
+        isAnonymous: user?.isAnonymous ?? false,
+      };
+      setCachedProfile(snapshot);
+      saveCachedAuthProfile(snapshot);
+      setAuthHint('signed_in');
+      saveAuthHint('signed_in');
+    }
+  }, [profile, user?.isAnonymous]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
@@ -157,6 +239,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!nextUser) {
         setProfile(null);
         profileRef.current = null;
+        setCachedProfile(null);
+        saveCachedAuthProfile(null);
+        setAuthHint('signed_out');
+        saveAuthHint('signed_out');
         lastPresenceRef.current = null;
         setRawFriends([]);
         setFriendProfiles({});
@@ -170,6 +256,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      setAuthHint('signed_in');
+      saveAuthHint('signed_in');
       const preferred = pendingDisplayNameRef.current || undefined;
       pendingDisplayNameRef.current = null;
       try {
@@ -673,6 +761,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       lastPresenceRef.current = false;
       await syncPresenceTransition(profile, false).catch(() => {});
     }
+    setCachedProfile(null);
+    saveCachedAuthProfile(null);
+    setAuthHint('signed_out');
+    saveAuthHint('signed_out');
     await signOut(auth);
   }, [profile]);
 
@@ -755,6 +847,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     () => ({
       user,
       profile,
+      cachedProfile,
+      authHint,
       authReady,
       signingIn,
       authError,
@@ -782,8 +876,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }),
     [
       authError,
+      authHint,
       authProviderType,
       authReady,
+      cachedProfile,
       friendProfiles,
       friends,
       incomingInvites,

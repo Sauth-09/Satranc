@@ -37,6 +37,8 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
   const {
     user,
     profile,
+    cachedProfile,
+    authReady,
     friends,
     incomingRequests,
     outgoingRequests,
@@ -77,6 +79,14 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
       setSubmitting(false);
     }
   };
+
+  if (!authReady && cachedProfile) {
+    return (
+      <div className="py-6 text-center text-xs text-gray-400">
+        Oturum yükleniyor...
+      </div>
+    );
+  }
 
   if (!user || !profile) {
     return (

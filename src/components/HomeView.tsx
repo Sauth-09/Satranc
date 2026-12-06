@@ -23,7 +23,7 @@ import { PlayerStatsSummary } from '../types/localGames';
 import { UnifiedGameCardItem } from '../utils/localGamesStorage';
 
 interface HomeViewProps {
-  displayName: string;
+  displayName: string | null;
   isSignedIn: boolean;
   canEditGlobalStats?: boolean;
   activeGames: UnifiedGameCardItem[];
@@ -218,7 +218,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <section className="rounded-2xl bg-[#1C2129] border border-white/8 p-4 sm:p-6 short-landscape:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
         <div className="space-y-1 min-w-0">
           <p className="text-xs font-medium text-amber-300/90 truncate">
-            Hoş geldin, {displayName}
+            {displayName ? `Hoş geldin, ${displayName}` : 'Hoş geldin'}
           </p>
           <h1 className="font-display text-xl sm:text-2xl short-landscape:text-lg font-bold tracking-tight text-gray-100">
             Yeni Bir Satranç Maçı Başlat

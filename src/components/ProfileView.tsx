@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { sanitizeDisplayName } from '../services/onlineService';
 import { PlayerStatsSummary } from '../types/localGames';
 import { AuthPanel } from './AuthPanel';
 
@@ -32,6 +33,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const {
     user,
     profile,
+    cachedProfile,
+    authReady,
     signingIn,
     authError,
     authProviderType,
@@ -44,7 +47,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     clearAuthError,
   } = useAuth();
 
-  const currentName = user && profile ? profile.displayName : guestName;
+  const currentName =
+    profile?.displayName ??
+    (user?.displayName ? sanitizeDisplayName(user.displayName) : null) ??
+    (!authReady ? cachedProfile?.displayName ?? null : null) ??
+    guestName;
+  const activePhotoUrl = user && profile?.photoUrl ? profile.photoUrl : !authReady ? cachedProfile?.photoUrl : undefined;
   const [nameInput, setNameInput] = useState(currentName);
   const [savingName, setSavingName] = useState(false);
   const [nameFeedback, setNameFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
@@ -185,9 +193,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <section className="p-4 sm:p-5 rounded-2xl bg-[#1C2129] border border-white/10 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
-            {user && profile?.photoUrl ? (
+            {activePhotoUrl ? (
               <img
-                src={profile.photoUrl}
+                src={activePhotoUrl}
                 alt={currentName}
                 referrerPolicy="no-referrer"
                 className="w-12 h-12 rounded-full object-cover border border-white/15 shrink-0"
@@ -447,7 +455,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         )}
 
         {/* Unified Sign-In Panel when Signed Out */}
-        {(!user || !profile) && (
+        {authReady && (!user || !profile) && (
           <div className="pt-4 border-t border-white/8">
             <AuthPanel
               title="Online Oturum Başlat"
