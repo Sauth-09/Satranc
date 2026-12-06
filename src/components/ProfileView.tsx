@@ -554,17 +554,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </div>
 
-        <div className="pt-2 border-t border-white/8 space-y-1.5 text-xs font-mono-tabular text-gray-400">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <span>Bilgisayar Maçları (Bu cihaz)</span>
-            <span className="text-gray-200">
+        <div className="pt-2.5 border-t border-white/8 space-y-2 text-[11px] sm:text-xs text-gray-400">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <span className="min-w-0 leading-snug">
+              Bilgisayar Maçları <span className="text-gray-500 whitespace-nowrap">(Bu cihaz)</span>
+            </span>
+            <span className="font-mono-tabular text-gray-200 text-right whitespace-nowrap shrink-0">
               {localBotStats.played} maç · {localBotStats.wins}G · {localBotStats.draws}B ·{' '}
               {localBotStats.losses}M
             </span>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <span>Online Maçlar</span>
-            <span className="text-gray-200">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <span className="min-w-0 leading-snug">Online Maçlar</span>
+            <span className="font-mono-tabular text-gray-200 text-right whitespace-nowrap shrink-0">
               {user
                 ? `${onlineStats.played} maç · ${onlineStats.wins}G · ${onlineStats.draws}B · ${onlineStats.losses}M`
                 : 'Giriş yapınca görünür'}
