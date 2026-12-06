@@ -1452,7 +1452,7 @@ export function App() {
 
   const playerColorLimit = config.mode === 'local' ? null : humanColor;
 
-  const statusText = useMemo(() => {
+  const statusText = useMemo<string | null>(() => {
     if (effectiveResult) return `${effectiveResult.title} · ${effectiveResult.reason}`;
     if (config.mode === 'online' && onlineGame?.status === 'waiting') {
       return 'Rakip Bekleniyor';
@@ -1468,15 +1468,15 @@ export function App() {
       }
       return 'Düşünüyor...';
     }
-    const turnName = liveTurn === 'w' ? 'Sıra Beyazda' : 'Sıra Siyahta';
-    const checkSuffix = liveChess.inCheck() ? ' · Şah' : '';
-    return `${turnName}${checkSuffix}`;
+    if (liveChess.inCheck()) {
+      return 'Şah!';
+    }
+    return null;
   }, [
     botThinking,
     config.mode,
     effectiveResult,
     liveChess,
-    liveTurn,
     maiaProgress,
     maiaState,
     onlineGame?.status,
@@ -2231,37 +2231,53 @@ export function App() {
 
                 {/* Side / Bottom Panel */}
                 <aside className="flex flex-col bg-[#1C2129] border border-white/8 rounded-xl overflow-hidden desktop:min-h-[min(480px,calc(100dvh-235px))] short-landscape:min-h-0">
-                  <div className="px-3.5 sm:px-5 py-3 border-b border-white/8 flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <h1 className="text-sm sm:text-base font-semibold text-gray-100 truncate">
-                        {statusText}
-                      </h1>
-                      {settings.showWinChanceInHeader &&
+                  <div className="px-3.5 sm:px-5 py-3 border-b border-white/8 flex flex-col gap-2.5">
+                    {(statusText ||
+                      (settings.showWinChanceInHeader &&
                         winChance !== null &&
-                        config.mode === 'bot' && (
-                          <p className="text-xs font-mono-tabular text-gray-400 mt-0.5">
-                            Tahmini şans: %{winChance}
-                          </p>
-                        )}
-                    </div>
+                        config.mode === 'bot') ||
+                      reviewIndex !== null) && (
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          {statusText && (
+                            <h1 className="text-sm sm:text-base font-semibold text-gray-100 truncate">
+                              {statusText}
+                            </h1>
+                          )}
+                          {settings.showWinChanceInHeader &&
+                            winChance !== null &&
+                            config.mode === 'bot' && (
+                              <p className="text-xs font-mono-tabular text-gray-400 mt-0.5">
+                                Tahmini şans: %{winChance}
+                              </p>
+                            )}
+                        </div>
 
-                    {reviewIndex !== null ? (
-                      <button
-                        type="button"
-                        onClick={() => setReviewIndex(null)}
-                        className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+                        {reviewIndex !== null && (
+                          <button
+                            type="button"
+                            onClick={() => setReviewIndex(null)}
+                            className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            Canlıya Dön
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {reviewIndex === null && (
+                      <div
+                        className={`w-full max-w-md mx-auto grid ${
+                          config.mode === 'online' ? 'grid-cols-3' : 'grid-cols-2'
+                        } gap-1.5 p-1.5 bg-[#12151A] rounded-xl border border-white/12`}
                       >
-                        Canlıya Dön
-                      </button>
-                    ) : (
-                      <div className="flex items-center gap-1 p-1 bg-[#12151A] rounded-lg border border-white/6 shrink-0">
                         <button
                           type="button"
                           onClick={() => setActiveTab('moves')}
-                          className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                          className={`min-h-[38px] px-2 sm:px-3 py-1.5 text-xs sm:text-[13px] rounded-lg transition-colors whitespace-nowrap flex items-center justify-center text-center cursor-pointer ${
                             activeTab === 'moves'
-                              ? 'bg-[#262C36] text-white shadow-sm'
-                              : 'text-gray-400 hover:text-gray-200'
+                              ? 'bg-amber-400 text-[#12151A] font-semibold shadow-sm'
+                              : 'bg-[#1B2028] text-gray-200 hover:text-white hover:bg-[#252C37] border border-white/8 font-medium'
                           }`}
                         >
                           Hamleler
@@ -2270,12 +2286,12 @@ export function App() {
                           <button
                             type="button"
                             onClick={() => setActiveTab('chat')}
-                            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                            className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 text-xs sm:text-[13px] rounded-lg transition-colors whitespace-nowrap text-center cursor-pointer ${
                               activeTab === 'chat'
-                                ? 'bg-[#262C36] text-white shadow-sm'
+                                ? 'bg-amber-400 text-[#12151A] font-semibold shadow-sm'
                                 : unreadChatCount > 0
-                                  ? 'text-amber-300 hover:text-amber-200'
-                                  : 'text-gray-400 hover:text-gray-200'
+                                  ? 'bg-amber-400/15 text-amber-300 hover:text-amber-200 border border-amber-400/35 font-semibold'
+                                  : 'bg-[#1B2028] text-gray-200 hover:text-white hover:bg-[#252C37] border border-white/8 font-medium'
                             }`}
                           >
                             <span>{unreadChatCount > 0 ? `Sohbet (${unreadChatCount})` : 'Sohbet'}</span>
@@ -2290,10 +2306,10 @@ export function App() {
                         <button
                           type="button"
                           onClick={() => setActiveTab('details')}
-                          className={`px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                          className={`min-h-[38px] px-2 sm:px-3 py-1.5 text-xs sm:text-[13px] rounded-lg transition-colors whitespace-nowrap flex items-center justify-center text-center cursor-pointer ${
                             activeTab === 'details'
-                              ? 'bg-[#262C36] text-white shadow-sm'
-                              : 'text-gray-400 hover:text-gray-200'
+                              ? 'bg-amber-400 text-[#12151A] font-semibold shadow-sm'
+                              : 'bg-[#1B2028] text-gray-200 hover:text-white hover:bg-[#252C37] border border-white/8 font-medium'
                           }`}
                         >
                           Ayrıntılı Bilgi
