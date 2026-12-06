@@ -156,6 +156,7 @@ interface ChessBoardProps {
   showLegalMoves?: boolean;
   showLastMove?: boolean;
   autoQueen?: boolean;
+  attached?: boolean;
   onMove: (from: Square, to: Square, promotion?: PieceSymbol) => boolean;
 }
 
@@ -171,6 +172,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   showLegalMoves = true,
   showLastMove = true,
   autoQueen = false,
+  attached = false,
   onMove,
 }) => {
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
@@ -305,7 +307,11 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   return (
     <div
       style={{ backgroundColor: palette.frame, borderColor: palette.border }}
-      className="relative w-full max-w-[600px] aspect-square p-1.5 sm:p-2.5 rounded-xl border shadow-2xl select-none touch-manipulation"
+      className={`relative w-full aspect-square p-1.5 sm:p-2.5 border select-none touch-manipulation ${
+        attached
+          ? 'rounded-none short-landscape:rounded-xl short-landscape:max-w-[600px] short-landscape:shadow-2xl'
+          : 'max-w-[600px] rounded-xl shadow-2xl'
+      }`}
     >
       <div
         className="grid grid-cols-8 grid-rows-8 w-full h-full rounded-md overflow-hidden ring-1 ring-black/40"
@@ -414,7 +420,11 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       </div>
 
       {promotionPending && (
-        <div className="absolute inset-0 z-30 bg-black/65 backdrop-blur-[2px] flex items-center justify-center rounded-xl">
+        <div
+          className={`absolute inset-0 z-30 bg-black/65 backdrop-blur-[2px] flex items-center justify-center ${
+            attached ? 'rounded-none short-landscape:rounded-xl' : 'rounded-xl'
+          }`}
+        >
           <div className="bg-[#1C2129] border border-white/15 rounded-xl p-5 shadow-2xl text-center">
             <p className="text-sm font-semibold text-gray-100 mb-3">Terfi Taşı Seçin</p>
             <div className="flex items-center gap-2">

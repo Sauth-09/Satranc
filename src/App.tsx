@@ -1625,7 +1625,7 @@ export function App() {
     );
   };
 
-  const renderPlayerRow = (side: Color, embedded = false) => {
+  const renderPlayerRow = (side: Color, attach: 'none' | 'top' | 'bottom' = 'none') => {
     const isTurn =
       effectiveStatus === 'PLAYING' &&
       (config.mode !== 'online' || onlineGame?.status === 'playing') &&
@@ -1635,14 +1635,15 @@ export function App() {
     const showClock = config.timeControl !== 'untimed';
     const isOnlineOpponent = config.mode === 'online' && side === opponentColor && Boolean(opponentUid);
 
+    const containerClass =
+      attach === 'top'
+        ? 'flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-t-xl border border-b-0 border-white/10 bg-[#1C2129]'
+        : attach === 'bottom'
+          ? 'flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-b-xl border border-t-0 border-white/10 bg-[#1C2129]'
+          : 'flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-xl bg-[#1C2129] border border-white/8';
+
     return (
-      <div
-        className={
-          embedded
-            ? 'flex items-center justify-between gap-2.5 px-3 py-1.5 border-t border-white/8 bg-[#1C2129]'
-            : 'flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-xl bg-[#1C2129] border border-white/8'
-        }
-      >
+      <div className={containerClass}>
         <div className="flex items-center gap-2.5 min-w-0">
           <div
             className={`w-6 h-6 rounded-md border p-0.5 shrink-0 ${
@@ -1695,54 +1696,15 @@ export function App() {
     );
   };
 
-  const renderCapturedTopBar = () => {
-    const isLocal = config.mode === 'local';
+  const renderPlayerBar = (side: Color, attach: 'none' | 'top' | 'bottom' = 'none') =>
+    renderPlayerRow(side, attach);
 
-    const leftLabel = isLocal ? 'Beyaz Aldı' : 'Aldıkların';
-    const rightLabel = isLocal ? 'Siyah Aldı' : 'Kaptırdıkların';
-
-    const leftGroups = isLocal
-      ? material.capturedByWhite
-      : humanColor === 'w'
-        ? material.capturedByWhite
-        : material.capturedByBlack;
-    const rightGroups = isLocal
-      ? material.capturedByBlack
-      : humanColor === 'w'
-        ? material.capturedByBlack
-        : material.capturedByWhite;
-
-    const leftPieceColor: Color = isLocal ? 'b' : opponentColor;
-    const rightPieceColor: Color = isLocal ? 'w' : humanColor;
-
-    const myAdv = isLocal
-      ? material.whiteAdvantage
-      : humanColor === 'w'
-        ? material.whiteAdvantage
-        : -material.whiteAdvantage;
-    const leftAdv = myAdv > 0 ? myAdv : 0;
-    const rightAdv = myAdv < 0 ? -myAdv : 0;
-
-    return (
-      <div className="rounded-xl bg-[#1C2129] border border-white/8 overflow-hidden">
-        <div className="grid grid-cols-2 divide-x divide-white/8">
-          {renderCapturedSide(leftLabel, leftGroups, leftPieceColor, leftAdv, 'gain')}
-          {renderCapturedSide(rightLabel, rightGroups, rightPieceColor, rightAdv, 'loss')}
-        </div>
-
-        {renderPlayerRow(topColor, true)}
-      </div>
-    );
-  };
-
-  const renderPlayerBar = (side: Color) => renderPlayerRow(side, false);
-
-  const renderMatchStatusBanners = (spacingClass = 'mt-3') => (
+  const renderMatchStatusBanners = (spacingClass = 'mt-3', extraClass = '') => (
     <>
       {/* Waiting for opponent overlay card */}
       {config.mode === 'online' && onlineGame?.status === 'waiting' && (
         <div
-          className={`${spacingClass} p-3.5 sm:p-4 rounded-xl bg-[#1C2129] border border-amber-400/35 space-y-3`}
+          className={`${spacingClass} ${extraClass} p-3.5 sm:p-4 rounded-xl bg-[#1C2129] border border-amber-400/35 space-y-3`}
         >
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
@@ -1784,7 +1746,7 @@ export function App() {
         onlineGame?.status === 'playing' &&
         onlineGame.drawOfferBy === opponentColor && (
           <div
-            className={`${spacingClass} p-3.5 sm:p-4 rounded-xl bg-[#1C2129] border border-amber-400/35 flex flex-wrap items-center justify-between gap-3`}
+            className={`${spacingClass} ${extraClass} p-3.5 sm:p-4 rounded-xl bg-[#1C2129] border border-amber-400/35 flex flex-wrap items-center justify-between gap-3`}
           >
             <p className="text-sm font-medium text-gray-100">Rakip beraberlik teklif etti.</p>
             <div className="flex items-center gap-2 shrink-0">
@@ -1810,7 +1772,7 @@ export function App() {
         onlineGame?.status === 'playing' &&
         onlineGame.drawOfferBy === humanColor && (
           <div
-            className={`${spacingClass} px-4 py-2.5 rounded-xl bg-[#1C2129] border border-white/10 text-xs text-gray-300`}
+            className={`${spacingClass} ${extraClass} px-4 py-2.5 rounded-xl bg-[#1C2129] border border-white/10 text-xs text-gray-300`}
           >
             Beraberlik teklifiniz gönderildi; rakibin yanıtı bekleniyor.
           </div>
@@ -1819,7 +1781,7 @@ export function App() {
       {/* Game Over Card */}
       {effectiveStatus === 'GAME_OVER' && effectiveResult && reviewIndex === null && (
         <div
-          className={`${spacingClass} flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#1C2129] border border-amber-400/35`}
+          className={`${spacingClass} ${extraClass} flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#1C2129] border border-amber-400/35`}
         >
           <div className="min-w-0">
             <p className="font-display text-lg sm:text-xl font-semibold text-gray-100">
@@ -2158,10 +2120,11 @@ export function App() {
             <div className="grid grid-cols-1 min-[560px]:short-landscape:grid-cols-[auto_minmax(250px,1fr)] desktop:grid-cols-[auto_minmax(340px,1fr)] gap-3 sm:gap-5 desktop:gap-6 items-start">
               {/* Board Column */}
               <div className="flex flex-col gap-2 sm:gap-2.5 w-full max-w-[min(100%,600px,calc(100dvh-235px))] md:max-w-[min(100%,600px,calc(100dvh-250px))] desktop:w-[min(58vw,660px,calc(100dvh-190px))] desktop:max-w-none min-[560px]:short-landscape:w-[min(45vw,calc(100dvh-116px))] min-[560px]:short-landscape:max-w-none md:short-landscape:w-[min(47vw,calc(100dvh-68px))] mx-auto min-[560px]:short-landscape:mx-0 desktop:mx-0">
-                <div className="desktop:hidden short-landscape:hidden">{renderCapturedTopBar()}</div>
-                <div className="hidden desktop:block">{renderPlayerBar(topColor)}</div>
+                <div className="desktop:hidden short-landscape:hidden">{renderCapturedCard()}</div>
 
-                <div className="relative">
+                <div className="flex flex-col shadow-2xl short-landscape:shadow-none">
+                  <div className="short-landscape:hidden">{renderPlayerBar(topColor, 'top')}</div>
+
                   <ChessBoard
                     fen={displayedFen}
                     flipped={flipped}
@@ -2174,13 +2137,14 @@ export function App() {
                     showLegalMoves={settings.showLegalMoves}
                     showLastMove={settings.showLastMove}
                     autoQueen={settings.autoQueen}
+                    attached
                     onMove={commitMove}
                   />
 
-                  <div className="short-landscape:hidden">{renderMatchStatusBanners('mt-3')}</div>
+                  <div className="short-landscape:hidden">{renderPlayerBar(bottomColor, 'bottom')}</div>
                 </div>
 
-                <div className="short-landscape:hidden">{renderPlayerBar(bottomColor)}</div>
+                {renderMatchStatusBanners('mt-0', 'short-landscape:hidden')}
 
                 {/* Mobile Quick Action Bar (Portrait / Tall Tablet) */}
                 {renderQuickActionsGrid('grid lg:hidden short-landscape:hidden')}
@@ -2193,7 +2157,8 @@ export function App() {
 
                 {/* Compact landscape player & captured bars */}
                 <div className="hidden short-landscape:flex flex-col gap-2">
-                  {renderCapturedTopBar()}
+                  {renderCapturedCard()}
+                  {renderPlayerBar(topColor)}
                   {renderPlayerBar(bottomColor)}
                   {renderMatchStatusBanners('mt-0')}
                 </div>
