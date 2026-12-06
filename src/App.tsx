@@ -1644,7 +1644,13 @@ export function App() {
         }
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-[#262C36] border border-white/10 p-1 shrink-0">
+          <div
+            className={`w-7 h-7 rounded-lg border p-1 shrink-0 ${
+              side === 'b'
+                ? 'bg-[#F4F4F5] border-white/30 shadow-xs'
+                : 'bg-[#12151A] border-white/15'
+            }`}
+          >
             <ChessPiece type="k" color={side} />
           </div>
           <div className="min-w-0">
@@ -2452,7 +2458,13 @@ export function App() {
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-8 h-8 rounded-lg bg-[#262C36] border border-white/10 p-1 shrink-0">
+                          <div
+                            className={`w-8 h-8 rounded-lg border p-1 shrink-0 ${
+                              row.side === 'b'
+                                ? 'bg-[#F4F4F5] border-white/30 shadow-xs'
+                                : 'bg-[#12151A] border-white/15'
+                            }`}
+                          >
                             <ChessPiece
                               type={row.move ? row.move.piece : 'k'}
                               color={row.side}
