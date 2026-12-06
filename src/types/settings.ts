@@ -13,6 +13,7 @@ export interface AppSettings {
   soundMove: boolean;
   soundAlerts: boolean;
   showWinChanceInHeader: boolean;
+  notificationsEnabled: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -28,6 +29,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   soundMove: true,
   soundAlerts: true,
   showWinChanceInHeader: false,
+  notificationsEnabled: true,
 };
 
 const STORAGE_KEY = 'satranc_settings_v1';

@@ -58,6 +58,11 @@ interface AuthContextValue {
   outgoingRequests: FriendRequestDoc[];
   incomingInvites: GameInviteDoc[];
   myOnlineGames: OnlineGameDoc[];
+  syncReady: {
+    requests: boolean;
+    invites: boolean;
+    games: boolean;
+  };
   isFriendOnline: (uid: string) => boolean;
   signInAsGuest: (displayName: string) => Promise<boolean>;
   signInWithEmail: (email: string, password: string) => Promise<boolean>;
@@ -132,6 +137,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [outgoingRequests, setOutgoingRequests] = useState<FriendRequestDoc[]>([]);
   const [rawIncomingInvites, setRawIncomingInvites] = useState<GameInviteDoc[]>([]);
   const [rawOnlineGames, setRawOnlineGames] = useState<OnlineGameDoc[]>([]);
+  const [syncReady, setSyncReady] = useState<{
+    requests: boolean;
+    invites: boolean;
+    games: boolean;
+  }>({ requests: false, invites: false, games: false });
   const syncedFriendProfileRef = useRef<Record<string, string>>({});
   const friendProfileUnsubsRef = useRef<Map<string, () => void>>(new Map());
   const profileRef = useRef<PublicProfile | null>(null);
@@ -154,6 +164,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setOutgoingRequests([]);
         setRawIncomingInvites([]);
         setRawOnlineGames([]);
+        setSyncReady({ requests: false, invites: false, games: false });
         syncedFriendProfileRef.current = {};
         setAuthReady(true);
         return;
@@ -178,6 +189,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!user) return;
     const uid = user.uid;
+    setSyncReady({ requests: false, invites: false, games: false });
+
+    let inReqReady = false;
+    let invitesReady = false;
+    let whiteReady = false;
+    let blackReady = false;
+    let hostReady = false;
+    let gamesReady = false;
 
     const unsubProfile = onSnapshot(
       doc(db, 'publicProfiles', uid),
@@ -206,6 +225,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           .map((d) => ({ id: d.id, ...(d.data() as Omit<FriendRequestDoc, 'id'>) }))
           .filter((r) => r.status === 'pending');
         setIncomingRequests(list);
+        if (!inReqReady) {
+          inReqReady = true;
+          setSyncReady((prev) => (prev.requests ? prev : { ...prev, requests: true }));
+        }
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'friendRequests'),
     );
@@ -233,6 +256,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return now - inv.createdAt.toMillis() < 24 * 60 * 60 * 1000;
           });
         setRawIncomingInvites(list);
+        if (!invitesReady) {
+          invitesReady = true;
+          setSyncReady((prev) => (prev.invites ? prev : { ...prev, invites: true }));
+        }
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'gameInvites'),
     );
@@ -252,6 +279,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           (a.updatedAt?.toMillis() ?? a.createdAt?.toMillis() ?? 0),
       );
       setRawOnlineGames(list);
+      if (!gamesReady && whiteReady && blackReady && hostReady) {
+        gamesReady = true;
+        setSyncReady((prev) => (prev.games ? prev : { ...prev, games: true }));
+      }
     };
 
     const unsubWhiteGames = onSnapshot(
@@ -261,6 +292,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         for (const d of snap.docs) {
           whiteMap.set(d.id, { id: d.id, ...(d.data() as Omit<OnlineGameDoc, 'id'>) });
         }
+        whiteReady = true;
         syncMergedGames();
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'games'),
@@ -273,6 +305,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         for (const d of snap.docs) {
           blackMap.set(d.id, { id: d.id, ...(d.data() as Omit<OnlineGameDoc, 'id'>) });
         }
+        blackReady = true;
         syncMergedGames();
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'games'),
@@ -285,12 +318,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         for (const d of snap.docs) {
           hostMap.set(d.id, { id: d.id, ...(d.data() as Omit<OnlineGameDoc, 'id'>) });
         }
+        hostReady = true;
         syncMergedGames();
       },
       (error) => handleFirestoreError(error, OperationType.LIST, 'games'),
     );
 
     return () => {
+      setSyncReady({ requests: false, invites: false, games: false });
       unsubProfile();
       unsubFriends();
       unsubInReq();
@@ -731,6 +766,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       outgoingRequests,
       incomingInvites,
       myOnlineGames,
+      syncReady,
       isFriendOnline,
       signInAsGuest,
       signInWithEmail,
@@ -767,6 +803,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       signInWithGoogle,
       signOutUser,
       signingIn,
+      syncReady,
       updateDisplayName,
       user,
     ],

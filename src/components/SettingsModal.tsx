@@ -1,9 +1,15 @@
-import React from 'react';
-import { X, RotateCcw, BookOpen, Hash, Scale } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, RotateCcw, BookOpen, Hash, Scale, Bell } from 'lucide-react';
 import { AppSettings, DEFAULT_SETTINGS } from '../types/settings';
 import { BoardTheme } from './ChessBoard';
 import { PWAInstallButton } from './PWAInstallButton';
 import { InfoTopic } from './InfoModal';
+import {
+  getNotificationPermission,
+  isNotificationSupported,
+  NotificationPermissionState,
+  requestNotificationPermission,
+} from '../utils/notifications';
 
 interface SettingsModalProps {
   open: boolean;
@@ -51,10 +57,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onOpenInfo,
   onClose,
 }) => {
+  const [notifPermission, setNotifPermission] = useState<NotificationPermissionState>(() =>
+    getNotificationPermission(),
+  );
+
+  useEffect(() => {
+    if (open) {
+      setNotifPermission(getNotificationPermission());
+    }
+  }, [open]);
+
   if (!open) return null;
 
   const update = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     onChange({ ...settings, [key]: value });
+  };
+
+  const handleToggleNotifications = async (nextEnabled: boolean) => {
+    update('notificationsEnabled', nextEnabled);
+    if (nextEnabled && isNotificationSupported() && getNotificationPermission() === 'default') {
+      const result = await requestNotificationPermission();
+      setNotifPermission(result);
+    }
+  };
+
+  const handleRequestPermission = async () => {
+    const result = await requestNotificationPermission();
+    setNotifPermission(result);
   };
 
   return (
@@ -231,9 +260,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <hr className="border-white/8" />
 
-          {/* Uygulama Kurulumu */}
+          {/* Uygulama Kurulumu ve Bildirimler */}
           <section className="space-y-3">
-            <h3 className="text-xs font-semibold text-amber-400">Cihaz ve Kurulum</h3>
+            <h3 className="text-xs font-semibold text-amber-400">
+              Cihaz, Bildirimler ve Kurulum
+            </h3>
+            {isNotificationSupported() && (
+              <div className="space-y-2.5">
+                <ToggleRow
+                  label="Mobil Bildirimler"
+                  description="Arkadaşlık isteği, maç daveti, davet onayı, mesaj ve hamle sırası bildirimleri"
+                  checked={settings.notificationsEnabled}
+                  onToggle={handleToggleNotifications}
+                />
+                {settings.notificationsEnabled && notifPermission === 'default' && (
+                  <button
+                    type="button"
+                    onClick={handleRequestPermission}
+                    className="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-[#12151A] hover:bg-[#262C36] border border-amber-400/35 text-xs font-semibold text-amber-300 transition-colors cursor-pointer"
+                  >
+                    <Bell className="w-4 h-4 shrink-0" />
+                    <span>Bildirim İzni Ver</span>
+                  </button>
+                )}
+                {notifPermission === 'denied' && (
+                  <p className="text-xs text-rose-300/90 leading-relaxed bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2">
+                    Tarayıcıda bildirim izni engellenmiş görünüyor. Bildirim almak için tarayıcı
+                    site ayarlarından bildirimlere izin verebilirsiniz.
+                  </p>
+                )}
+              </div>
+            )}
             <PWAInstallButton />
           </section>
 
