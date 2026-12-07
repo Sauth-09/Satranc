@@ -1,4 +1,5 @@
-import { Chess } from 'chess.js';
+import { Chess, Color } from 'chess.js';
+import { getOnlineAbandonState } from '../services/onlineService';
 import { LocalGameSlot, PlayerStatsSummary } from '../types/localGames';
 import { OnlineGameDoc } from '../types/online';
 import { getDifficultyLabel } from './difficulty';
@@ -6,6 +7,7 @@ import { getDifficultyLabel } from './difficulty';
 const GAMES_STORAGE_KEY = 'satranc_local_games_v1';
 const STATS_STORAGE_KEY = 'satranc_local_stats_v1';
 const GUEST_NAME_KEY = 'satranc_guest_display_name_v1';
+const DISMISSED_ONLINE_KEY = 'satranc_dismissed_online_v1';
 const MAX_LOCAL_SLOTS = 20;
 
 export const EMPTY_STATS: PlayerStatsSummary = {
@@ -191,6 +193,38 @@ export function isMyTurnInOnlineGame(game: OnlineGameDoc, uid: string | null): b
   return game.blackUid === uid;
 }
 
+export function loadDismissedOnlineGames(): Record<string, number> {
+  if (!hasStorage()) return {};
+  try {
+    const raw = window.localStorage.getItem(DISMISSED_ONLINE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const clean: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        clean[k] = v;
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+export function dismissOnlineGame(gameId: string, updatedAtMs: number): Record<string, number> {
+  const current = loadDismissedOnlineGames();
+  const next = { ...current, [gameId]: Math.max(updatedAtMs, Date.now()) };
+  if (hasStorage()) {
+    try {
+      window.localStorage.setItem(DISMISSED_ONLINE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return next;
+}
+
 export interface UnifiedGameCardItem {
   key: string;
   source: 'local' | 'online';
@@ -204,6 +238,9 @@ export interface UnifiedGameCardItem {
   flipped: boolean;
   moveCount: number;
   updatedAtMs: number;
+  timedOutSide?: Color | null;
+  canClaimTimeoutWin?: boolean;
+  canCloseNeutrally?: boolean;
   localSlot?: LocalGameSlot;
   onlineGame?: OnlineGameDoc;
 }
@@ -212,6 +249,7 @@ export function buildUnifiedActiveGames(
   localSlots: LocalGameSlot[],
   onlineGames: OnlineGameDoc[],
   uid: string | null,
+  dismissedOnlineMap: Record<string, number> = {},
 ): UnifiedGameCardItem[] {
   const items: UnifiedGameCardItem[] = [];
 
@@ -241,7 +279,14 @@ export function buildUnifiedActiveGames(
       mode: slot.mode,
       title,
       subtitle: `${colorText} · ${slot.moves.length} hamle`,
-      statusLabel: slot.mode === 'local' ? (turn === 'w' ? 'Beyaz Sırada' : 'Siyah Sırada') : myTurn ? 'Sıra Sende' : 'Bilgisayar Bekleniyor',
+      statusLabel:
+        slot.mode === 'local'
+          ? turn === 'w'
+            ? 'Beyaz Sırada'
+            : 'Siyah Sırada'
+          : myTurn
+            ? 'Sıra Sende'
+            : 'Bilgisayar Bekleniyor',
       isMyTurn: myTurn,
       isWaitingOpponent: false,
       fen: slot.fen,
@@ -252,14 +297,40 @@ export function buildUnifiedActiveGames(
     });
   }
 
+  const nowMs = Date.now();
   for (const game of onlineGames) {
     if (game.status === 'finished') continue;
+    const updatedAtMs = game.updatedAt?.toMillis() ?? game.createdAt?.toMillis() ?? 0;
+    const dismissedAt = dismissedOnlineMap[game.id];
+    if (dismissedAt !== undefined && updatedAtMs <= dismissedAt) {
+      continue;
+    }
+
     const amWhite = Boolean(uid && game.whiteUid === uid);
+    const myColor: Color = amWhite ? 'w' : 'b';
     const opponentName = amWhite
       ? game.blackName || 'Rakip bekleniyor...'
       : game.whiteName || 'Rakip bekleniyor...';
     const isWaiting = game.status === 'waiting';
     const myTurn = isMyTurnInOnlineGame(game, uid);
+    const abandon = getOnlineAbandonState(game, uid, nowMs);
+
+    let statusLabel = isWaiting
+      ? 'Rakip Katılımı Bekleniyor'
+      : myTurn
+        ? 'Sıra Sende'
+        : 'Rakip Bekleniyor';
+
+    if (!isWaiting) {
+      if (abandon.canClaimTimeoutWin) {
+        statusLabel = 'Rakibin Süresi Doldu';
+      } else if (abandon.timedOutSide === myColor) {
+        statusLabel = 'Süren Doldu';
+      } else if (!myTurn && abandon.inactiveMs >= 24 * 60 * 60 * 1000) {
+        const days = Math.floor(abandon.inactiveMs / (24 * 60 * 60 * 1000));
+        statusLabel = days >= 2 ? `Rakip ${days} gündür yanıt vermedi` : 'Rakip 1+ gündür yanıt vermedi';
+      }
+    }
 
     items.push({
       key: `online:${game.id}`,
@@ -267,22 +338,24 @@ export function buildUnifiedActiveGames(
       mode: 'online',
       title: isWaiting ? `Online Oda (${game.id})` : opponentName,
       subtitle: `${amWhite ? 'Beyaz sensin' : 'Siyah sensin'} · ${game.moves.length} hamle`,
-      statusLabel: isWaiting
-        ? 'Rakip Katılımı Bekleniyor'
-        : myTurn
-          ? 'Sıra Sende'
-          : 'Rakip Bekleniyor',
+      statusLabel,
       isMyTurn: myTurn,
       isWaitingOpponent: isWaiting,
       fen: game.fen,
       flipped: !amWhite,
       moveCount: game.moves.length,
-      updatedAtMs: game.updatedAt?.toMillis() ?? game.createdAt?.toMillis() ?? 0,
+      updatedAtMs,
+      timedOutSide: abandon.timedOutSide,
+      canClaimTimeoutWin: abandon.canClaimTimeoutWin,
+      canCloseNeutrally: abandon.canCloseNeutrally,
       onlineGame: game,
     });
   }
 
   items.sort((a, b) => {
+    if (Boolean(a.canClaimTimeoutWin) !== Boolean(b.canClaimTimeoutWin)) {
+      return a.canClaimTimeoutWin ? -1 : 1;
+    }
     if (a.isMyTurn !== b.isMyTurn) return a.isMyTurn ? -1 : 1;
     if (a.isWaitingOpponent !== b.isWaitingOpponent) return a.isWaitingOpponent ? 1 : -1;
     return b.updatedAtMs - a.updatedAtMs;

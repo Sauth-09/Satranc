@@ -10,6 +10,7 @@ import {
   isNotificationSupported,
   NotificationPermissionState,
   requestNotificationPermission,
+  showAppNotification,
 } from '../utils/notifications';
 
 interface SettingsModalProps {
@@ -61,10 +62,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [notifPermission, setNotifPermission] = useState<NotificationPermissionState>(() =>
     getNotificationPermission(),
   );
+  const [notifTestStatus, setNotifTestStatus] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+  const [testingNotif, setTestingNotif] = useState(false);
 
   useEffect(() => {
     if (open) {
       setNotifPermission(getNotificationPermission());
+      setNotifTestStatus(null);
     }
   }, [open]);
 
@@ -76,6 +83,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleToggleNotifications = async (nextEnabled: boolean) => {
     update('notificationsEnabled', nextEnabled);
+    setNotifTestStatus(null);
     if (nextEnabled && isNotificationSupported() && getNotificationPermission() === 'default') {
       const result = await requestNotificationPermission();
       setNotifPermission(result);
@@ -85,6 +93,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleRequestPermission = async () => {
     const result = await requestNotificationPermission();
     setNotifPermission(result);
+    setNotifTestStatus(null);
+  };
+
+  const handleSendTestNotification = async () => {
+    setTestingNotif(true);
+    setNotifTestStatus(null);
+    try {
+      let currentPerm = getNotificationPermission();
+      if (currentPerm === 'default') {
+        currentPerm = await requestNotificationPermission();
+        setNotifPermission(currentPerm);
+      }
+      if (currentPerm !== 'granted') {
+        setNotifTestStatus({
+          ok: false,
+          message:
+            currentPerm === 'denied'
+              ? 'Tarayıcı bildirim izni engellenmiş. Site ayarlarından izin verin.'
+              : 'Bildirim göndermek için izin verilmesi gerekiyor.',
+        });
+        return;
+      }
+
+      const res = await showAppNotification({
+        title: 'Satranç Bildirim Testi',
+        body: 'Bildirimler cihazınızda aktif olarak çalışıyor.',
+        tag: `test-${Date.now()}`,
+      });
+      if (res.ok) {
+        setNotifTestStatus({
+          ok: true,
+          message: 'Test bildirimi gönderildi.',
+        });
+      } else {
+        setNotifTestStatus({
+          ok: false,
+          message: res.reason || 'Bildirim gönderilemedi.',
+        });
+      }
+    } finally {
+      setTestingNotif(false);
+    }
   };
 
   return (
@@ -359,6 +409,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <Bell className="w-4 h-4 shrink-0" />
                     <span>Bildirim İzni Ver</span>
                   </button>
+                )}
+                {settings.notificationsEnabled && notifPermission !== 'denied' && (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      disabled={testingNotif}
+                      onClick={() => void handleSendTestNotification()}
+                      className="w-full min-h-[40px] flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-[#12151A] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-200 disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <Bell className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      <span>{testingNotif ? 'Gönderiliyor...' : 'Test Bildirimi Gönder'}</span>
+                    </button>
+                    {notifTestStatus && (
+                      <p
+                        className={`text-xs rounded-lg px-3 py-2 border ${
+                          notifTestStatus.ok
+                            ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25'
+                            : 'text-rose-300 bg-rose-500/10 border-rose-500/25'
+                        }`}
+                      >
+                        {notifTestStatus.message}
+                      </p>
+                    )}
+                    <p className="text-[11px] text-gray-400 leading-relaxed">
+                      Not: Bildirimler uygulama açık veya arka planda beklerken iletilir.
+                    </p>
+                  </div>
                 )}
                 {notifPermission === 'denied' && (
                   <p className="text-xs text-rose-300/90 leading-relaxed bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2">

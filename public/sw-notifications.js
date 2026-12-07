@@ -1,5 +1,6 @@
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const targetUrl = (self.registration && self.registration.scope) || './';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
@@ -8,7 +9,7 @@ self.addEventListener('notificationclick', (event) => {
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow('./');
+        return self.clients.openWindow(targetUrl);
       }
       return undefined;
     }),

@@ -1024,6 +1024,106 @@ export async function claimTimeoutOnline(gameId: string, loserColor: Color): Pro
   }
 }
 
+export const STALLED_OPPONENT_HOURS = 24;
+export const AUTO_ARCHIVE_DAYS = 7;
+
+export interface OnlineAbandonState {
+  timedOutSide: Color | null;
+  canClaimTimeoutWin: boolean;
+  canCloseNeutrally: boolean;
+  isStaleAutoExpire: boolean;
+  inactiveMs: number;
+}
+
+export function getOnlineAbandonState(
+  game: OnlineGameDoc,
+  uid: string | null,
+  nowMs: number = Date.now(),
+): OnlineAbandonState {
+  if (game.status !== 'playing' || !uid) {
+    return {
+      timedOutSide: null,
+      canClaimTimeoutWin: false,
+      canCloseNeutrally: false,
+      isStaleAutoExpire: false,
+      inactiveMs: 0,
+    };
+  }
+  const myColor: Color | null =
+    game.whiteUid === uid ? 'w' : game.blackUid === uid ? 'b' : null;
+  if (!myColor) {
+    return {
+      timedOutSide: null,
+      canClaimTimeoutWin: false,
+      canCloseNeutrally: false,
+      isStaleAutoExpire: false,
+      inactiveMs: 0,
+    };
+  }
+
+  const isMyTurn = game.turn === myColor;
+  const lastActivityMs =
+    game.lastMoveAt?.toMillis() ??
+    game.updatedAt?.toMillis() ??
+    game.createdAt?.toMillis() ??
+    nowMs;
+  const inactiveMs = Math.max(0, nowMs - lastActivityMs);
+
+  let timedOutSide: Color | null = null;
+  if (game.timeControl !== 'untimed' && game.moves.length >= 1 && game.lastMoveAt) {
+    const elapsed = Math.max(0, nowMs - game.lastMoveAt.toMillis());
+    const activeClockMs = game.turn === 'w' ? game.whiteTimeMs : game.blackTimeMs;
+    if (activeClockMs - elapsed <= 0) {
+      timedOutSide = game.turn;
+    }
+  }
+
+  const canClaimTimeoutWin = timedOutSide !== null && timedOutSide !== myColor;
+  const updatedMs = game.updatedAt?.toMillis() ?? lastActivityMs;
+  const staleSinceUpdateMs = Math.max(0, nowMs - updatedMs);
+  const isStaleAutoExpire = staleSinceUpdateMs >= AUTO_ARCHIVE_DAYS * 24 * 60 * 60 * 1000;
+  const canCloseNeutrally =
+    game.moves.length === 0 ||
+    (!isMyTurn && inactiveMs >= STALLED_OPPONENT_HOURS * 60 * 60 * 1000) ||
+    isStaleAutoExpire;
+
+  return {
+    timedOutSide,
+    canClaimTimeoutWin,
+    canCloseNeutrally,
+    isStaleAutoExpire,
+    inactiveMs,
+  };
+}
+
+export async function closeAbandonedOnlineGame(gameId: string, uid: string): Promise<boolean> {
+  const gameRef = doc(db, 'games', gameId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(gameRef);
+      if (!snap.exists()) return false;
+      const data = snap.data() as Omit<OnlineGameDoc, 'id'>;
+      const gameDoc: OnlineGameDoc = { id: snap.id, ...data };
+      const state = getOnlineAbandonState(gameDoc, uid);
+      if (data.status !== 'playing' || !state.canCloseNeutrally) {
+        return false;
+      }
+
+      tx.update(gameRef, {
+        status: 'finished',
+        winner: '',
+        endReason:
+          data.moves.length === 0 ? 'Başlamadan İptal Edildi' : 'Terk Edildi (Zaman Aşımı)',
+        drawOfferBy: '',
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `games/${gameId}`);
+  }
+}
+
 export async function requestOrAcceptRematch(
   game: OnlineGameDoc,
   myProfile: PublicProfile,

@@ -45,6 +45,8 @@ import { db, handleFirestoreError, OperationType } from './firebase';
 import {
   cancelWaitingRoom,
   claimTimeoutOnline,
+  closeAbandonedOnlineGame,
+  getOnlineAbandonState,
   joinOnlineRoom,
   offerDrawOnline,
   recordGlobalGamePlayed,
@@ -75,6 +77,8 @@ import {
   computeOnlineStats,
   createLocalGameId,
   deleteLocalGame,
+  dismissOnlineGame,
+  loadDismissedOnlineGames,
   loadGuestDisplayName,
   loadLocalGames,
   loadLocalStats,
@@ -157,6 +161,7 @@ function replayMoveStrings(moveEntries: string[]): MoveRecord[] {
         fenAfter: chess.fen(),
         color: m.color,
         piece: m.piece,
+        captured: m.captured,
       });
     } catch {
       break;
@@ -215,6 +220,9 @@ export function App() {
   const [screen, setScreen] = useState<AppScreen>(() => (hasAutostartInUrl() ? 'play' : 'home'));
   const [localGames, setLocalGames] = useState<LocalGameSlot[]>(() => loadLocalGames());
   const [localStats, setLocalStats] = useState<PlayerStatsSummary>(() => loadLocalStats());
+  const [dismissedOnlineGames, setDismissedOnlineGames] = useState<Record<string, number>>(() =>
+    loadDismissedOnlineGames(),
+  );
   const [guestName, setGuestName] = useState<string>(() => loadGuestDisplayName());
   const [activeLocalGameId, setActiveLocalGameId] = useState<string | null>(null);
   const activeLocalCreatedAtRef = useRef<number>(Date.now());
@@ -279,6 +287,7 @@ export function App() {
   const prevOnlineStatusRef = useRef<string | null>(null);
   const prevChatLenRef = useRef<number>(0);
   const timeoutClaimedForRef = useRef<string | null>(null);
+  const autoExpiredGamesRef = useRef<Set<string>>(new Set());
   const activeTabRef = useRef<PanelTab>(activeTab);
   const settingsRef = useRef<AppSettings>(settings);
   const screenRef = useRef<AppScreen>(screen);
@@ -665,7 +674,7 @@ export function App() {
     seenInviteIdsRef.current = new Set(incomingInvites.map((inv) => inv.id));
 
     if (added.length === 0 || !settingsRef.current.notificationsEnabled) return;
-    if (document.visibilityState === 'visible') return;
+    if (document.visibilityState === 'visible' && screenRef.current === 'games') return;
 
     const first = added[0];
     const senderName = first.fromName?.trim() || 'Bir arkadaşın';
@@ -742,6 +751,20 @@ export function App() {
 
     prevGameStatesRef.current = nextMap;
   }, [myOnlineGames, profile, syncReady.games, user]);
+
+  // Automatically close online games inactive for 7+ days so abandoned matches never linger forever
+  useEffect(() => {
+    if (!user || !syncReady.games) return;
+    const nowMs = Date.now();
+    for (const g of myOnlineGames) {
+      if (g.status !== 'playing' || autoExpiredGamesRef.current.has(g.id)) continue;
+      const state = getOnlineAbandonState(g, user.uid, nowMs);
+      if (state.isStaleAutoExpire) {
+        autoExpiredGamesRef.current.add(g.id);
+        void closeAbandonedOnlineGame(g.id, user.uid).catch(() => {});
+      }
+    }
+  }, [myOnlineGames, syncReady.games, user]);
 
   // Derive active game state cleanly across bot/local vs online
   const onlineHistory = useMemo(
@@ -1038,6 +1061,22 @@ export function App() {
     void cancelWaitingRoom(gameId).catch(() => {});
   }, []);
 
+  const handleClaimOnlineTimeout = useCallback((gameId: string, loserColor: Color) => {
+    void claimTimeoutOnline(gameId, loserColor).catch(() => {});
+  }, []);
+
+  const handleCloseAbandonedOnlineGame = useCallback(
+    (gameId: string) => {
+      if (!user) return;
+      void closeAbandonedOnlineGame(gameId, user.uid).catch(() => {});
+    },
+    [user],
+  );
+
+  const handleDismissOnlineGame = useCallback((gameId: string, updatedAtMs: number) => {
+    setDismissedOnlineGames(dismissOnlineGame(gameId, updatedAtMs));
+  }, []);
+
   const commitMove = useCallback(
     (from: Square, to: Square, promotion: PieceSymbol = 'q'): boolean => {
       if (effectiveStatus !== 'PLAYING' || reviewIndex !== null) return false;
@@ -1104,6 +1143,7 @@ export function App() {
         fenAfter: nextChess.fen(),
         color: move.color,
         piece: move.piece,
+        captured: move.captured,
         playedAt: moveNow,
       };
 
@@ -1381,7 +1421,7 @@ export function App() {
   }, []);
 
   const whatsappShareHref = useMemo(() => {
-    const text = `Hadi birlikte satranç oynayalım! Kurulum gerektirmeyen sade satranç oyunu: ${appShareUrl}`;
+    const text = `Hadi satranç oynayalım.\n${appShareUrl}`;
     return `https://wa.me/?text=${encodeURIComponent(text)}`;
   }, [appShareUrl]);
 
@@ -1414,12 +1454,26 @@ export function App() {
           ? []
           : effectiveHistory.slice(0, reviewIndex + 1);
 
+    const resolveWithCaptured = (idx: number): MoveRecord => {
+      const m = visibleMoves[idx];
+      if (m.captured !== undefined || !m.san.includes('x')) return m;
+      try {
+        const prevFen = idx > 0 ? visibleMoves[idx - 1].fenAfter : undefined;
+        const c = prevFen ? new Chess(prevFen) : new Chess();
+        const promo = m.uci.length > 4 ? (m.uci.slice(4, 5) as PieceSymbol) : undefined;
+        const replayed = c.move({ from: m.from, to: m.to, promotion: promo });
+        return { ...m, captured: replayed.captured };
+      } catch {
+        return m;
+      }
+    };
+
     let lastWhite: MoveRecord | null = null;
     let lastBlack: MoveRecord | null = null;
     for (let i = visibleMoves.length - 1; i >= 0; i--) {
       const m = visibleMoves[i];
-      if (m.color === 'w' && !lastWhite) lastWhite = m;
-      if (m.color === 'b' && !lastBlack) lastBlack = m;
+      if (m.color === 'w' && !lastWhite) lastWhite = resolveWithCaptured(i);
+      if (m.color === 'b' && !lastBlack) lastBlack = resolveWithCaptured(i);
       if (lastWhite && lastBlack) break;
     }
     const mostRecentColor =
@@ -1510,8 +1564,9 @@ export function App() {
       : localEndedAtMs;
 
   const activeGames = useMemo(
-    () => buildUnifiedActiveGames(localGames, myOnlineGames, user?.uid ?? null),
-    [localGames, myOnlineGames, user?.uid],
+    () =>
+      buildUnifiedActiveGames(localGames, myOnlineGames, user?.uid ?? null, dismissedOnlineGames),
+    [dismissedOnlineGames, localGames, myOnlineGames, user?.uid],
   );
   const finishedLocalGames = useMemo(
     () => localGames.filter((g) => g.status === 'GAME_OVER'),
@@ -2074,6 +2129,9 @@ export function App() {
             onReviewOnlineGame={(game) => enterOnlineGame(game.id, game.timeControl, game)}
             onDeleteLocalGame={handleDeleteLocalGame}
             onCancelOnlineRoom={handleCancelOnlineRoom}
+            onClaimOnlineTimeout={handleClaimOnlineTimeout}
+            onCloseAbandonedOnlineGame={handleCloseAbandonedOnlineGame}
+            onDismissOnlineGame={handleDismissOnlineGame}
             onJoinedOnlineGame={enterOnlineGame}
             onSignIn={() => setAuthModalOpen(true)}
           />
@@ -2416,6 +2474,8 @@ export function App() {
                       ]
                   ).map((row) => {
                     const isLatest = latestMoves.mostRecentColor === row.side;
+                    const capturedPiece = row.move?.captured;
+                    const capturedPieceColor: Color = row.side === 'w' ? 'b' : 'w';
                     return (
                       <div
                         key={row.label}
@@ -2449,8 +2509,12 @@ export function App() {
                             <p className="text-sm font-semibold text-gray-100 truncate">
                               {row.label}
                             </p>
-                            <p className="text-xs text-gray-400">
-                              {row.move ? PIECE_NAMES_TR[row.move.piece] : 'Henüz hamle yok'}
+                            <p className="text-xs text-gray-400 truncate">
+                              {row.move
+                                ? capturedPiece
+                                  ? `${PIECE_NAMES_TR[row.move.piece]} · ${PIECE_NAMES_TR[capturedPiece]} aldı`
+                                  : PIECE_NAMES_TR[row.move.piece]
+                                : 'Henüz hamle yok'}
                             </p>
                           </div>
                         </div>
@@ -2460,6 +2524,19 @@ export function App() {
                             <span>{row.move.from}</span>
                             <ArrowRight className="w-4 h-4 text-gray-400" />
                             <span>{row.move.to}</span>
+                            {capturedPiece && (
+                              <span
+                                title={`Alınan taş: ${PIECE_NAMES_TR[capturedPiece]}`}
+                                aria-label={`Alınan taş: ${PIECE_NAMES_TR[capturedPiece]}`}
+                                className={`inline-flex items-center justify-center w-6 h-6 rounded-md border p-0.5 ml-0.5 ${
+                                  capturedPieceColor === 'b'
+                                    ? 'bg-[#F4F4F5] border-white/30 shadow-xs'
+                                    : 'bg-[#12151A] border-white/15'
+                                }`}
+                              >
+                                <ChessPiece type={capturedPiece} color={capturedPieceColor} />
+                              </span>
+                            )}
                           </div>
                         ) : (
                           <span className="text-xs text-gray-500 shrink-0">—</span>
