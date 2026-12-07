@@ -50,6 +50,7 @@ export default defineConfig({
         importScripts: ['sw-notifications.js'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        globIgnores: ['assets/aistudio/**', 'ort/**', 'models/**'],
         runtimeCaching: [
           {
             urlPattern: /\/models\/.*\.onnx$/i,
@@ -115,8 +116,39 @@ export default defineConfig({
       },
     }),
   ],
+  resolve: {
+    alias: {
+      'onnxruntime-web': new URL('./node_modules/onnxruntime-web/dist/ort.wasm.min.mjs', import.meta.url).pathname,
+    },
+  },
   optimizeDeps: {
     exclude: ['onnxruntime-web'],
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/scheduler/')) {
+            return 'react-vendor';
+          }
+          if (id.includes('node_modules/@firebase/firestore') || id.includes('node_modules/firebase/firestore')) {
+            return 'firebase-firestore';
+          }
+          if (id.includes('node_modules/@firebase/') || id.includes('node_modules/firebase/')) {
+            return 'firebase-core';
+          }
+          if (id.includes('node_modules/chess.js/')) {
+            return 'chess-vendor';
+          }
+          if (id.includes('node_modules/lucide-react/')) {
+            return 'icons-vendor';
+          }
+          if (id.includes('node_modules/maia3-js/')) {
+            return 'maia-vendor';
+          }
+        },
+      },
+    },
   },
   server: {
     host: '0.0.0.0',

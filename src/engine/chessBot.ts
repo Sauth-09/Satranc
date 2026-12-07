@@ -221,10 +221,6 @@ export function selectBotMove(fen: string, difficulty: BotDifficulty): Move | nu
   return bestMove;
 }
 
-export function getBestHint(fen: string): Move | null {
-  return selectBotMove(fen, 'hard');
-}
-
 export interface FallbackCandidate {
   uci: string;
   san: string;

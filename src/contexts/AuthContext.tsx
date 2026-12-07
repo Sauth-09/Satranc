@@ -23,7 +23,7 @@ import {
   User,
 } from 'firebase/auth';
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, googleProvider, OperationType, reportFirestoreError } from '../firebase';
 import {
   ensureUserProfile,
   sanitizeDisplayName,
@@ -293,7 +293,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setProfile(snap.data() as PublicProfile);
         }
       },
-      (error) => handleFirestoreError(error, OperationType.GET, `publicProfiles/${uid}`),
+      (error) => reportFirestoreError(error, OperationType.GET, `publicProfiles/${uid}`),
     );
 
     const unsubFriends = onSnapshot(
@@ -303,7 +303,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         list.sort((a, b) => a.displayName.localeCompare(b.displayName, 'tr'));
         setRawFriends(list);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/friends`),
+      (error) => reportFirestoreError(error, OperationType.LIST, `users/${uid}/friends`),
     );
 
     const unsubInReq = onSnapshot(
@@ -318,7 +318,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setSyncReady((prev) => (prev.requests ? prev : { ...prev, requests: true }));
         }
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'friendRequests'),
+      (error) => reportFirestoreError(error, OperationType.LIST, 'friendRequests'),
     );
 
     const unsubOutReq = onSnapshot(
@@ -329,7 +329,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           .filter((r) => r.status === 'pending');
         setOutgoingRequests(list);
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'friendRequests'),
+      (error) => reportFirestoreError(error, OperationType.LIST, 'friendRequests'),
     );
 
     const unsubInvites = onSnapshot(
@@ -349,7 +349,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setSyncReady((prev) => (prev.invites ? prev : { ...prev, invites: true }));
         }
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'gameInvites'),
+      (error) => reportFirestoreError(error, OperationType.LIST, 'gameInvites'),
     );
 
     const whiteMap = new Map<string, OnlineGameDoc>();
@@ -383,7 +383,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         whiteReady = true;
         syncMergedGames();
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'games'),
+      (error) => reportFirestoreError(error, OperationType.LIST, 'games'),
     );
 
     const unsubBlackGames = onSnapshot(
@@ -396,7 +396,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         blackReady = true;
         syncMergedGames();
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'games'),
+      (error) => reportFirestoreError(error, OperationType.LIST, 'games'),
     );
 
     const unsubHostGames = onSnapshot(
@@ -409,7 +409,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         hostReady = true;
         syncMergedGames();
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'games'),
+      (error) => reportFirestoreError(error, OperationType.LIST, 'games'),
     );
 
     return () => {
@@ -472,7 +472,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
         },
         (error) =>
-          handleFirestoreError(error, OperationType.GET, `publicProfiles/${f.friendUid}`),
+          reportFirestoreError(error, OperationType.GET, `publicProfiles/${f.friendUid}`),
       );
       unsubsMap.set(f.friendUid, unsub);
     }

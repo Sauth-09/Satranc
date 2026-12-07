@@ -398,7 +398,15 @@ service cloud.firestore {
 
     // 6. Real-Time Online Games (Action-Based Updates + Terminal State Locking)
     match /games/{gameId} {
-      allow get: if isValidId(gameId) && isSignedIn();
+      allow get: if isValidId(gameId)
+        && isSignedIn()
+        && (
+          existing().status == 'waiting'
+          || existing().whiteUid == request.auth.uid
+          || existing().blackUid == request.auth.uid
+          || existing().hostUid == request.auth.uid
+          || existing().invitedUid == request.auth.uid
+        );
       allow list: if isSignedIn()
         && (
           resource.data.whiteUid == request.auth.uid
@@ -520,8 +528,41 @@ service cloud.firestore {
             (
               (
                 existing().status == 'playing'
+                && incoming().endReason == 'Terk'
+                && incoming().drawOfferBy == ''
+                && incoming().whiteTimeMs == existing().whiteTimeMs
+                && incoming().blackTimeMs == existing().blackTimeMs
+                && (
+                  (existing().whiteUid == request.auth.uid && incoming().winner == 'b')
+                  ||
+                  (existing().blackUid == request.auth.uid && incoming().winner == 'w')
+                )
+              )
+              ||
+              (
+                existing().status == 'playing'
+                && existing().timeControl != 'untimed'
+                && existing().moves.size() >= 1
                 && (existing().whiteUid == request.auth.uid || existing().blackUid == request.auth.uid)
-                && incoming().winner in ['w', 'b', 'draw']
+                && incoming().endReason == 'Süre Doldu'
+                && incoming().drawOfferBy == ''
+                && (
+                  (
+                    existing().turn == 'w'
+                    && incoming().winner == 'b'
+                    && incoming().whiteTimeMs == 0
+                    && incoming().blackTimeMs == existing().blackTimeMs
+                    && request.time >= existing().lastMoveAt + duration.value(existing().whiteTimeMs, 'ms') - duration.value(2000, 'ms')
+                  )
+                  ||
+                  (
+                    existing().turn == 'b'
+                    && incoming().winner == 'w'
+                    && incoming().blackTimeMs == 0
+                    && incoming().whiteTimeMs == existing().whiteTimeMs
+                    && request.time >= existing().lastMoveAt + duration.value(existing().blackTimeMs, 'ms') - duration.value(2000, 'ms')
+                  )
+                )
               )
               ||
               (

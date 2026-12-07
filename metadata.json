@@ -1,5 +1,5 @@
 {
   "name": "Satranc",
-  "description": "A classic tournament chess application with local two-player mode, an adaptive minimax AI opponent, move history inspection, and timed play.",
+  "description": "Maia-3 yapay zekâ motoru, iki kişilik aynı ekran oyunu, canlı arkadaş daveti ve zaman kontrolü sunan sade satranç uygulaması.",
   "requestFramePermissions": []
 }

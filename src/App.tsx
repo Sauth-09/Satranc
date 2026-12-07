@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Chess, Color, Move, PieceSymbol, Square } from 'chess.js';
 import {
   RotateCcw,
@@ -25,23 +25,44 @@ import { collection, doc, limit, onSnapshot, query, where } from 'firebase/fires
 import { MoveWdl } from 'maia3-js/web';
 import { BoardThemeProvider, ChessBoard } from './components/ChessBoard';
 import { ChessPiece, PieceSetProvider } from './components/ChessPiece';
-import { GameConfig, NewGameModal, TimeControlOption } from './components/NewGameModal';
-import { InfoModal, InfoTopic } from './components/InfoModal';
-import { SettingsModal } from './components/SettingsModal';
-import { DetailedInfoPanel } from './components/DetailedInfoPanel';
+import type { GameConfig, TimeControlOption } from './components/NewGameModal';
+import type { InfoTopic } from './components/InfoModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { FullscreenButton } from './components/FullscreenButton';
-import { FriendsModal } from './components/FriendsModal';
-import { FriendsPanel } from './components/FriendsPanel';
-import { AuthModal } from './components/AuthPanel';
 import { HomeView } from './components/HomeView';
-import { MyGamesView } from './components/MyGamesView';
-import { ProfileView } from './components/ProfileView';
-import { OnlineChatPanel } from './components/OnlineChatPanel';
 import { InviteToast } from './components/InviteToast';
+import { PlayerClock } from './components/PlayerClock';
+
+const NewGameModal = lazy(() =>
+  import('./components/NewGameModal').then((m) => ({ default: m.NewGameModal })),
+);
+const InfoModal = lazy(() =>
+  import('./components/InfoModal').then((m) => ({ default: m.InfoModal })),
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
+);
+const DetailedInfoPanel = lazy(() =>
+  import('./components/DetailedInfoPanel').then((m) => ({ default: m.DetailedInfoPanel })),
+);
+const FriendsPanel = lazy(() =>
+  import('./components/FriendsPanel').then((m) => ({ default: m.FriendsPanel })),
+);
+const AuthModal = lazy(() =>
+  import('./components/AuthPanel').then((m) => ({ default: m.AuthModal })),
+);
+const MyGamesView = lazy(() =>
+  import('./components/MyGamesView').then((m) => ({ default: m.MyGamesView })),
+);
+const ProfileView = lazy(() =>
+  import('./components/ProfileView').then((m) => ({ default: m.ProfileView })),
+);
+const OnlineChatPanel = lazy(() =>
+  import('./components/OnlineChatPanel').then((m) => ({ default: m.OnlineChatPanel })),
+);
 import { useAuth } from './contexts/AuthContext';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { db, OperationType, reportFirestoreError } from './firebase';
 import {
   cancelWaitingRoom,
   claimTimeoutOnline,
@@ -110,13 +131,6 @@ function parseTimeControl(tc: TimeControlOption): { initialMs: number; increment
   return { initialMs: baseSec * 1000, incrementMs: incSec * 1000 };
 }
 
-function formatClock(ms: number): string {
-  const clamped = Math.max(0, ms);
-  const totalSeconds = Math.ceil(clamped / 1000);
-  const mins = Math.floor(totalSeconds / 60);
-  const secs = totalSeconds % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
 
 function evaluateGameOver(chess: Chess): GameResult | null {
   if (!chess.isGameOver()) return null;
@@ -217,6 +231,7 @@ export function App() {
 
   const [screen, setScreen] = useState<AppScreen>(() => (hasAutostartInUrl() ? 'play' : 'home'));
   const [localGames, setLocalGames] = useState<LocalGameSlot[]>(() => loadLocalGames());
+  const localGamesRef = useRef<LocalGameSlot[]>(localGames);
   const [localStats, setLocalStats] = useState<PlayerStatsSummary>(() => loadLocalStats());
   const [guestName, setGuestName] = useState<string>(() => loadGuestDisplayName());
   const [activeLocalGameId, setActiveLocalGameId] = useState<string | null>(null);
@@ -226,6 +241,21 @@ export function App() {
   const [lastLocalMoveAtMs, setLastLocalMoveAtMs] = useState<number | null>(null);
   const whiteTimeMsRef = useRef<number>(0);
   const blackTimeMsRef = useRef<number>(0);
+  const clockListenersRef = useRef(new Set<() => void>());
+
+  const subscribeClock = useCallback((listener: () => void) => {
+    clockListenersRef.current.add(listener);
+    return () => {
+      clockListenersRef.current.delete(listener);
+    };
+  }, []);
+
+  const notifyClockListeners = useCallback(() => {
+    clockListenersRef.current.forEach((listener) => listener());
+  }, []);
+
+  const getWhiteTimeMs = useCallback(() => whiteTimeMsRef.current, []);
+  const getBlackTimeMs = useCallback(() => blackTimeMsRef.current, []);
 
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [config, setConfig] = useState<GameConfig>(() => ({
@@ -257,13 +287,9 @@ export function App() {
   const [activeTab, setActiveTab] = useState<PanelTab>('moves');
   const [newGameOpen, setNewGameOpen] = useState<boolean>(false);
   const [inviteFriendTarget, setInviteFriendTarget] = useState<FriendEntry | null>(null);
-  const [friendsOpen, setFriendsOpen] = useState<boolean>(false);
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [infoTopic, setInfoTopic] = useState<InfoTopic>(null);
-
-  const [whiteTimeMs, setWhiteTimeMs] = useState<number>(0);
-  const [blackTimeMs, setBlackTimeMs] = useState<number>(0);
 
   // Online multiplayer state
   const [pendingRoomCode, setPendingRoomCode] = useState<string | null>(() => getRoomCodeFromUrl());
@@ -323,6 +349,10 @@ export function App() {
   useEffect(() => {
     onlineGameRef.current = onlineGame;
   }, [onlineGame]);
+
+  useEffect(() => {
+    localGamesRef.current = localGames;
+  }, [localGames]);
 
   const handleSettingsChange = useCallback((next: AppSettings) => {
     setSettings(next);
@@ -492,7 +522,10 @@ export function App() {
             .catch(() => {});
         }
       },
-      (error) => handleFirestoreError(error, OperationType.GET, path),
+      (error) => {
+        reportFirestoreError(error, OperationType.GET, path);
+        setOnlineJoinError('Bu oyun odasına erişilemiyor.');
+      },
     );
 
     return unsubscribe;
@@ -529,7 +562,7 @@ export function App() {
           setOpponentProfile(snap.data() as PublicProfile);
         }
       },
-      (error) => handleFirestoreError(error, OperationType.GET, path),
+      (error) => reportFirestoreError(error, OperationType.GET, path),
     );
   }, [config.mode, opponentUid, screen, user]);
 
@@ -601,7 +634,7 @@ export function App() {
         }
         prevChatLenRef.current = list.length;
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, path),
+      (error) => reportFirestoreError(error, OperationType.LIST, path),
     );
   }, [
     activeOnlineBlackUid,
@@ -845,18 +878,12 @@ export function App() {
     return { from: effectiveHistory[idx].from, to: effectiveHistory[idx].to };
   }, [effectiveHistory, reviewIndex]);
 
-  // Keep clock refs synced for local game persistence without 100ms storage writes
-  useEffect(() => {
-    whiteTimeMsRef.current = whiteTimeMs;
-    blackTimeMsRef.current = blackTimeMs;
-  }, [blackTimeMs, whiteTimeMs]);
-
   // Persist active local/bot game slot whenever moves/status/result change
   useEffect(() => {
     if (config.mode === 'online' || !activeLocalGameId) return;
     if (history.length === 0 && status !== 'GAME_OVER') return;
 
-    const existingSlot = loadLocalGames().find((g) => g.id === activeLocalGameId);
+    const existingSlot = localGamesRef.current.find((g) => g.id === activeLocalGameId);
     const shouldCountGlobal =
       Boolean(user) && history.length > 0 && !existingSlot?.countedInGlobalStats;
     const slot: LocalGameSlot = {
@@ -882,10 +909,13 @@ export function App() {
       void recordGlobalGamePlayed();
     }
     if (status === 'GAME_OVER' && slot.mode === 'bot' && result && !slot.countedInStats) {
-      const { stats: nextStats } = recordLocalBotResult(slot);
+      const { stats: nextStats, updatedSlot } = recordLocalBotResult(slot);
       setLocalStats(nextStats);
-      setLocalGames(loadLocalGames());
+      const updatedList = nextList.map((g) => (g.id === updatedSlot.id ? updatedSlot : g));
+      localGamesRef.current = updatedList;
+      setLocalGames(updatedList);
     } else {
+      localGamesRef.current = nextList;
       setLocalGames(nextList);
     }
   }, [
@@ -903,7 +933,7 @@ export function App() {
 
   const flushActiveLocalClocks = useCallback(() => {
     if (config.mode === 'online' || !activeLocalGameId) return;
-    const existingSlot = loadLocalGames().find((g) => g.id === activeLocalGameId);
+    const existingSlot = localGamesRef.current.find((g) => g.id === activeLocalGameId);
     if (!existingSlot) return;
     const updated = upsertLocalGame({
       ...existingSlot,
@@ -911,6 +941,7 @@ export function App() {
       blackTimeMs: blackTimeMsRef.current,
       updatedAt: Date.now(),
     });
+    localGamesRef.current = updated;
     setLocalGames(updated);
   }, [activeLocalGameId, config.mode]);
 
@@ -981,12 +1012,11 @@ export function App() {
       const initClock = tc ? tc.initialMs : 0;
       whiteTimeMsRef.current = initClock;
       blackTimeMsRef.current = initClock;
-      setWhiteTimeMs(initClock);
-      setBlackTimeMs(initClock);
+      notifyClockListeners();
       setNewGameOpen(false);
       setScreen('play');
     },
-    [activeTab, settings],
+    [activeTab, notifyClockListeners, settings],
   );
 
   const resumeLocalGame = useCallback(
@@ -1032,11 +1062,10 @@ export function App() {
       setWinChance(null);
       whiteTimeMsRef.current = slot.whiteTimeMs;
       blackTimeMsRef.current = slot.blackTimeMs;
-      setWhiteTimeMs(slot.whiteTimeMs);
-      setBlackTimeMs(slot.blackTimeMs);
+      notifyClockListeners();
       setScreen('play');
     },
-    [activeTab, settings.boardTheme],
+    [activeTab, notifyClockListeners, settings.boardTheme],
   );
 
   const handleResumeUnifiedGame = useCallback(
@@ -1120,10 +1149,11 @@ export function App() {
       const tc = parseTimeControl(config.timeControl);
       if (tc && history.length > 0) {
         if (move.color === 'w') {
-          setWhiteTimeMs((prev) => prev + tc.incrementMs);
+          whiteTimeMsRef.current += tc.incrementMs;
         } else {
-          setBlackTimeMs((prev) => prev + tc.incrementMs);
+          blackTimeMsRef.current += tc.incrementMs;
         }
+        notifyClockListeners();
       }
 
       const moveNow = Date.now();
@@ -1236,7 +1266,7 @@ export function App() {
     status,
   ]);
 
-  // Local/Bot clock ticking
+  // Local/Bot clock ticking (isolated from App state via clockListenersRef)
   useEffect(() => {
     if (screen !== 'play') return;
     if (config.mode === 'online') return;
@@ -1246,41 +1276,53 @@ export function App() {
 
     const interval = window.setInterval(() => {
       if (liveTurn === 'w') {
-        setWhiteTimeMs((prev) => {
-          if (prev <= 100) {
-            setStatus('GAME_OVER');
-            setResult({ winner: 'b', title: 'Siyah Kazandı', reason: 'Süre Doldu' });
-            setLocalEndedAtMs(Date.now());
-            if (settings.soundAlerts) soundEngine.play('gameover');
-            return 0;
-          }
-          return prev - 100;
-        });
+        if (whiteTimeMsRef.current <= 100) {
+          whiteTimeMsRef.current = 0;
+          notifyClockListeners();
+          setStatus('GAME_OVER');
+          setResult({ winner: 'b', title: 'Siyah Kazandı', reason: 'Süre Doldu' });
+          setLocalEndedAtMs(Date.now());
+          if (settings.soundAlerts) soundEngine.play('gameover');
+          return;
+        }
+        whiteTimeMsRef.current -= 100;
+        notifyClockListeners();
       } else {
-        setBlackTimeMs((prev) => {
-          if (prev <= 100) {
-            setStatus('GAME_OVER');
-            setResult({ winner: 'w', title: 'Beyaz Kazandı', reason: 'Süre Doldu' });
-            setLocalEndedAtMs(Date.now());
-            if (settings.soundAlerts) soundEngine.play('gameover');
-            return 0;
-          }
-          return prev - 100;
-        });
+        if (blackTimeMsRef.current <= 100) {
+          blackTimeMsRef.current = 0;
+          notifyClockListeners();
+          setStatus('GAME_OVER');
+          setResult({ winner: 'w', title: 'Beyaz Kazandı', reason: 'Süre Doldu' });
+          setLocalEndedAtMs(Date.now());
+          if (settings.soundAlerts) soundEngine.play('gameover');
+          return;
+        }
+        blackTimeMsRef.current -= 100;
+        notifyClockListeners();
       }
     }, 100);
 
     return () => window.clearInterval(interval);
-  }, [config.mode, config.timeControl, history.length, liveTurn, screen, settings.soundAlerts, status]);
+  }, [
+    config.mode,
+    config.timeControl,
+    history.length,
+    liveTurn,
+    notifyClockListeners,
+    screen,
+    settings.soundAlerts,
+    status,
+  ]);
 
-  // Online clock ticking derived from server timestamps
+  // Online clock ticking derived from server timestamps (isolated via clockListenersRef)
   useEffect(() => {
     if (config.mode !== 'online' || !onlineGame) return;
 
     const updateClocks = () => {
       if (onlineGame.timeControl === 'untimed') {
-        setWhiteTimeMs(0);
-        setBlackTimeMs(0);
+        whiteTimeMsRef.current = 0;
+        blackTimeMsRef.current = 0;
+        notifyClockListeners();
         return;
       }
 
@@ -1289,24 +1331,27 @@ export function App() {
         onlineGame.moves.length === 0 ||
         !onlineGame.lastMoveAt
       ) {
-        setWhiteTimeMs(onlineGame.whiteTimeMs);
-        setBlackTimeMs(onlineGame.blackTimeMs);
+        whiteTimeMsRef.current = onlineGame.whiteTimeMs;
+        blackTimeMsRef.current = onlineGame.blackTimeMs;
+        notifyClockListeners();
         return;
       }
 
       const elapsed = Math.max(0, Date.now() - onlineGame.lastMoveAt.toMillis());
       if (onlineGame.turn === 'w') {
         const nextW = Math.max(0, onlineGame.whiteTimeMs - elapsed);
-        setWhiteTimeMs(nextW);
-        setBlackTimeMs(onlineGame.blackTimeMs);
+        whiteTimeMsRef.current = nextW;
+        blackTimeMsRef.current = onlineGame.blackTimeMs;
+        notifyClockListeners();
         if (nextW === 0 && timeoutClaimedForRef.current !== `${onlineGame.id}:w`) {
           timeoutClaimedForRef.current = `${onlineGame.id}:w`;
           void claimTimeoutOnline(onlineGame.id, 'w').catch(() => {});
         }
       } else {
         const nextB = Math.max(0, onlineGame.blackTimeMs - elapsed);
-        setWhiteTimeMs(onlineGame.whiteTimeMs);
-        setBlackTimeMs(nextB);
+        whiteTimeMsRef.current = onlineGame.whiteTimeMs;
+        blackTimeMsRef.current = nextB;
+        notifyClockListeners();
         if (nextB === 0 && timeoutClaimedForRef.current !== `${onlineGame.id}:b`) {
           timeoutClaimedForRef.current = `${onlineGame.id}:b`;
           void claimTimeoutOnline(onlineGame.id, 'b').catch(() => {});
@@ -1318,7 +1363,7 @@ export function App() {
     if (onlineGame.status !== 'playing' || onlineGame.timeControl === 'untimed') return;
     const interval = window.setInterval(updateClocks, 100);
     return () => window.clearInterval(interval);
-  }, [config.mode, onlineGame]);
+  }, [config.mode, notifyClockListeners, onlineGame]);
 
   const handleUndo = () => {
     if (config.mode === 'online') return;
@@ -1691,7 +1736,6 @@ export function App() {
       (config.mode !== 'online' || onlineGame?.status === 'playing') &&
       liveTurn === side &&
       reviewIndex === null;
-    const clockMs = side === 'w' ? whiteTimeMs : blackTimeMs;
     const showClock = config.timeControl !== 'untimed';
     const isOnlineOpponent = config.mode === 'online' && side === opponentColor && Boolean(opponentUid);
 
@@ -1742,15 +1786,11 @@ export function App() {
         </div>
 
         {showClock && (
-          <div
-            className={`px-2.5 py-0.5 rounded-md font-mono-tabular text-sm font-semibold shrink-0 border ${
-              isTurn
-                ? 'bg-amber-400/15 text-amber-300 border-amber-400/30'
-                : 'bg-[#12151A] text-gray-300 border-white/8'
-            }`}
-          >
-            {formatClock(clockMs)}
-          </div>
+          <PlayerClock
+            isTurn={isTurn}
+            getTimeMs={side === 'w' ? getWhiteTimeMs : getBlackTimeMs}
+            subscribe={subscribeClock}
+          />
         )}
       </div>
     );
@@ -2112,25 +2152,27 @@ export function App() {
         )}
 
         {screen === 'games' && (
-          <MyGamesView
-            activeGames={activeGames}
-            finishedLocalGames={finishedLocalGames}
-            finishedOnlineGames={finishedOnlineGames}
-            incomingInvites={incomingInvites}
-            autoCloseHours={settings.onlineAutoCloseHours ?? 72}
-            profile={profile}
-            currentUid={user?.uid ?? null}
-            isSignedIn={Boolean(user && profile)}
-            onGoHome={() => navigateToScreen('home')}
-            onResumeGame={handleResumeUnifiedGame}
-            onReviewLocalGame={resumeLocalGame}
-            onReviewOnlineGame={(game) => enterOnlineGame(game.id, game.timeControl, game)}
-            onDeleteLocalGame={handleDeleteLocalGame}
-            onCancelOnlineRoom={handleCancelOnlineRoom}
-            onClaimOnlineTimeout={handleClaimOnlineTimeout}
-            onJoinedOnlineGame={enterOnlineGame}
-            onSignIn={() => setAuthModalOpen(true)}
-          />
+          <Suspense fallback={null}>
+            <MyGamesView
+              activeGames={activeGames}
+              finishedLocalGames={finishedLocalGames}
+              finishedOnlineGames={finishedOnlineGames}
+              incomingInvites={incomingInvites}
+              autoCloseHours={settings.onlineAutoCloseHours ?? 72}
+              profile={profile}
+              currentUid={user?.uid ?? null}
+              isSignedIn={Boolean(user && profile)}
+              onGoHome={() => navigateToScreen('home')}
+              onResumeGame={handleResumeUnifiedGame}
+              onReviewLocalGame={resumeLocalGame}
+              onReviewOnlineGame={(game) => enterOnlineGame(game.id, game.timeControl, game)}
+              onDeleteLocalGame={handleDeleteLocalGame}
+              onCancelOnlineRoom={handleCancelOnlineRoom}
+              onClaimOnlineTimeout={handleClaimOnlineTimeout}
+              onJoinedOnlineGame={enterOnlineGame}
+              onSignIn={() => setAuthModalOpen(true)}
+            />
+          </Suspense>
         )}
 
         {screen === 'friends' && (
@@ -2145,36 +2187,40 @@ export function App() {
               </p>
             </div>
             <div className="p-4 sm:p-5 rounded-2xl bg-[#1C2129] border border-white/10">
-              <FriendsPanel
-                guestName={guestName}
-                onInviteFriend={(friend) => {
-                  setInviteFriendTarget(friend);
-                  setNewGameOpen(true);
-                }}
-                onJoinedGame={(gameId) => {
-                  if (profile) {
-                    void joinOnlineRoom(gameId, profile)
-                      .then((g) => enterOnlineGame(g.id, g.timeControl, g))
-                      .catch(() => {});
-                  }
-                }}
-              />
+              <Suspense fallback={null}>
+                <FriendsPanel
+                  guestName={guestName}
+                  onInviteFriend={(friend) => {
+                    setInviteFriendTarget(friend);
+                    setNewGameOpen(true);
+                  }}
+                  onJoinedGame={(gameId) => {
+                    if (profile) {
+                      void joinOnlineRoom(gameId, profile)
+                        .then((g) => enterOnlineGame(g.id, g.timeControl, g))
+                        .catch(() => {});
+                    }
+                  }}
+                />
+              </Suspense>
             </div>
           </div>
         )}
 
         {screen === 'profile' && (
-          <ProfileView
-            guestName={guestName}
-            onSaveGuestName={(nextName) => {
-              const saved = saveGuestDisplayName(nextName);
-              setGuestName(saved);
-              return saved;
-            }}
-            localBotStats={localStats}
-            onlineStats={onlineStats}
-            totalStats={totalStats}
-          />
+          <Suspense fallback={null}>
+            <ProfileView
+              guestName={guestName}
+              onSaveGuestName={(nextName) => {
+                const saved = saveGuestDisplayName(nextName);
+                setGuestName(saved);
+                return saved;
+              }}
+              localBotStats={localStats}
+              onlineStats={onlineStats}
+              totalStats={totalStats}
+            />
+          </Suspense>
         )}
 
         {screen === 'play' && (
@@ -2414,7 +2460,9 @@ export function App() {
             </div>
 
             {activeTab === 'chat' && config.mode === 'online' && onlineGame && profile ? (
-              <OnlineChatPanel game={onlineGame} profile={profile} messages={chatMessages} />
+              <Suspense fallback={null}>
+                <OnlineChatPanel game={onlineGame} profile={profile} messages={chatMessages} />
+              </Suspense>
             ) : activeTab === 'moves' ? (
               <>
                 <div className="px-5 py-2.5 border-b border-white/8 flex items-center justify-between gap-2 flex-wrap">
@@ -2599,33 +2647,35 @@ export function App() {
                 </div>
               </>
             ) : (
-              <DetailedInfoPanel
-                fen={displayedFen}
-                pgnText={pgnText}
-                priorMoves={(reviewIndex === null
-                  ? effectiveHistory
-                  : reviewIndex === -1
-                    ? []
-                    : effectiveHistory.slice(0, reviewIndex + 1)
-                ).map((m) => m.uci)}
-                moveCount={
-                  reviewIndex === null
-                    ? effectiveHistory.length
+              <Suspense fallback={null}>
+                <DetailedInfoPanel
+                  fen={displayedFen}
+                  pgnText={pgnText}
+                  priorMoves={(reviewIndex === null
+                    ? effectiveHistory
                     : reviewIndex === -1
-                      ? 0
-                      : reviewIndex + 1
-                }
-                maiaElo={config.maiaElo}
-                maiaState={maiaState}
-                maiaProgress={maiaProgress}
-                lastWdl={lastAnalysisFen === displayedFen ? lastWdl : null}
-                lastCandidates={lastAnalysisFen === displayedFen ? lastCandidates : []}
-                lastEngineSource={lastEngineSource}
-                startedAtMs={gameStartedAtMs}
-                endedAtMs={gameEndedAtMs}
-                isGameOver={effectiveStatus === 'GAME_OVER'}
-                onHighlightMove={(from, to) => setHintMove({ from, to })}
-              />
+                      ? []
+                      : effectiveHistory.slice(0, reviewIndex + 1)
+                  ).map((m) => m.uci)}
+                  moveCount={
+                    reviewIndex === null
+                      ? effectiveHistory.length
+                      : reviewIndex === -1
+                        ? 0
+                        : reviewIndex + 1
+                  }
+                  maiaElo={config.maiaElo}
+                  maiaState={maiaState}
+                  maiaProgress={maiaProgress}
+                  lastWdl={lastAnalysisFen === displayedFen ? lastWdl : null}
+                  lastCandidates={lastAnalysisFen === displayedFen ? lastCandidates : []}
+                  lastEngineSource={lastEngineSource}
+                  startedAtMs={gameStartedAtMs}
+                  endedAtMs={gameEndedAtMs}
+                  isGameOver={effectiveStatus === 'GAME_OVER'}
+                  onHighlightMove={(from, to) => setHintMove({ from, to })}
+                />
+              </Suspense>
             )}
                   </aside>
 
@@ -2781,53 +2831,56 @@ export function App() {
         </div>
       )}
 
-      <NewGameModal
-        open={newGameOpen}
-        guestName={guestName}
-        currentConfig={config}
-        initialFriend={inviteFriendTarget}
-        onClose={() => {
-          setNewGameOpen(false);
-          setInviteFriendTarget(null);
-        }}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onOpenFriends={() => setFriendsOpen(true)}
-        onStartLocalOrBot={startNewGame}
-        onEnterOnlineGame={enterOnlineGame}
-      />
+      {newGameOpen && (
+        <Suspense fallback={null}>
+          <NewGameModal
+            open={newGameOpen}
+            guestName={guestName}
+            currentConfig={config}
+            initialFriend={inviteFriendTarget}
+            onClose={() => {
+              setNewGameOpen(false);
+              setInviteFriendTarget(null);
+            }}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenFriends={() => {
+              setNewGameOpen(false);
+              setInviteFriendTarget(null);
+              navigateToScreen('friends');
+            }}
+            onStartLocalOrBot={startNewGame}
+            onEnterOnlineGame={enterOnlineGame}
+          />
+        </Suspense>
+      )}
 
-      <FriendsModal
-        open={friendsOpen}
-        guestName={guestName}
-        onClose={() => setFriendsOpen(false)}
-        onInviteFriend={(friend) => {
-          setInviteFriendTarget(friend);
-          setNewGameOpen(true);
-        }}
-        onJoinedGame={(gameId) => {
-          if (profile) {
-            void joinOnlineRoom(gameId, profile)
-              .then((g) => enterOnlineGame(g.id, g.timeControl, g))
-              .catch(() => {});
-          }
-        }}
-      />
+      {authModalOpen && (
+        <Suspense fallback={null}>
+          <AuthModal
+            open={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            defaultGuestName={guestName}
+          />
+        </Suspense>
+      )}
 
-      <AuthModal
-        open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        defaultGuestName={guestName}
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            open={settingsOpen}
+            settings={settings}
+            onChange={handleSettingsChange}
+            onOpenInfo={(topic) => setInfoTopic(topic)}
+            onClose={() => setSettingsOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      <SettingsModal
-        open={settingsOpen}
-        settings={settings}
-        onChange={handleSettingsChange}
-        onOpenInfo={(topic) => setInfoTopic(topic)}
-        onClose={() => setSettingsOpen(false)}
-      />
-
-      <InfoModal topic={infoTopic} onClose={() => setInfoTopic(null)} />
+      {infoTopic !== null && (
+        <Suspense fallback={null}>
+          <InfoModal topic={infoTopic} onClose={() => setInfoTopic(null)} />
+        </Suspense>
+      )}
       <InviteToast
         currentOnlineGameId={onlineGameId}
         hasBottomNav={screen !== 'home'}
@@ -2838,7 +2891,7 @@ export function App() {
               .catch(() => {});
           }
         }}
-        onOpenFriends={() => setFriendsOpen(true)}
+        onOpenFriends={() => navigateToScreen('friends')}
       />
       <OfflineIndicator />
     </div>

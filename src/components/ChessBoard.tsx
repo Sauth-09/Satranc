@@ -160,7 +160,7 @@ interface ChessBoardProps {
   onMove: (from: Square, to: Square, promotion?: PieceSymbol) => boolean;
 }
 
-export const ChessBoard: React.FC<ChessBoardProps> = ({
+export const ChessBoard = React.memo<ChessBoardProps>(({
   fen,
   flipped,
   interactive,
@@ -453,4 +453,6 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       )}
     </div>
   );
-};
+});
+
+ChessBoard.displayName = 'ChessBoard';

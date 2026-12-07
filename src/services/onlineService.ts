@@ -724,13 +724,17 @@ export async function joinOnlineRoom(gameId: string, myProfile: PublicProfile): 
     }
     return joined;
   } catch (error) {
-    if (
-      error instanceof Error &&
-      (error.message.includes('oda') ||
+    if (error instanceof Error) {
+      if (
+        error.message.includes('oda') ||
         error.message.includes('koltuk') ||
-        error.message.includes('özel'))
-    ) {
-      throw error;
+        error.message.includes('özel')
+      ) {
+        throw error;
+      }
+      if (error.message.includes('permission-denied') || error.message.includes('Missing or insufficient permissions')) {
+        throw new Error('Bu oyun odası sona ermiş veya erişiminiz yok.');
+      }
     }
     handleFirestoreError(error, OperationType.UPDATE, `games/${cleanId}`);
   }
