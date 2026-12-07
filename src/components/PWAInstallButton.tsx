@@ -21,12 +21,12 @@ export const PWAInstallButton: React.FC = () => {
       <button
         type="button"
         onClick={handleClick}
-        title="Telefona uygulama olarak yükle"
+        title="Uygulama olarak yükle"
         className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-amber-400/10 hover:bg-amber-400/20 border border-amber-400/25 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
-        <span className="lg:hidden">Uygulama Yükle</span>
-        <span className="hidden lg:inline">Telefona Uygulama Olarak Yükle</span>
+        <span className="lg:hidden">Uygulamayı Yükle</span>
+        <span className="hidden lg:inline">Uygulama Olarak Yükle</span>
       </button>
 
       {showGuide && (
@@ -34,7 +34,7 @@ export const PWAInstallButton: React.FC = () => {
           <div className="w-full max-w-sm rounded-xl bg-[#1C2129] border border-white/10 p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display text-lg sm:text-xl font-semibold text-gray-100">
-                Telefona Uygulama Olarak Yükle
+                Uygulama Olarak Yükle
               </h3>
               <button
                 type="button"
@@ -54,8 +54,8 @@ export const PWAInstallButton: React.FC = () => {
             ) : (
               <p className="text-sm text-gray-300 leading-relaxed">
                 Tarayıcının sağ üstündeki <strong>⋮</strong> menüsünü açın ve{' '}
-                <strong>Uygulamayı yükle</strong> veya <strong>Ana ekrana ekle</strong> seçeneğine
-                dokunun. Yükledikten sonra cihazınızda uygulama gibi açılır ve çevrimdışı da
+                <strong>Uygulamayı yükle</strong> veya <strong>Ana ekrana ekle</strong> seçeneğini
+                seçin. Yükledikten sonra cihazınızda uygulama gibi açılır ve çevrimdışı da
                 oynayabilirsiniz.
               </p>
             )}
