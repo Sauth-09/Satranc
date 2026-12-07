@@ -68,6 +68,11 @@ async function getActiveServiceWorkerRegistration(): Promise<ServiceWorkerRegist
   return null;
 }
 
+interface ServiceWorkerNotificationOptions extends NotificationOptions {
+  renotify?: boolean;
+  vibrate?: number[];
+}
+
 export async function showAppNotification(params: {
   title: string;
   body: string;
@@ -86,11 +91,14 @@ export async function showAppNotification(params: {
 
   const { title, body, tag } = params;
   const iconUrl = resolveNotificationAssetUrl('pwa-192x192.png');
-  const options: NotificationOptions = {
+  const options: ServiceWorkerNotificationOptions = {
     body,
     tag,
     icon: iconUrl,
     badge: iconUrl,
+    renotify: true,
+    vibrate: [150, 75, 150],
+    silent: false,
   };
 
   try {

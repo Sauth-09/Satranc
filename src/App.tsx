@@ -297,7 +297,7 @@ export function App() {
   const seenInviteIdsRef = useRef<Set<string>>(new Set());
   const gamesInitUidRef = useRef<string | null>(null);
   const prevGameStatesRef = useRef<
-    Map<string, { status: OnlineGameDoc['status']; turn: Color }>
+    Map<string, { status: OnlineGameDoc['status']; turn: Color; movesLen: number }>
   >(new Map());
 
   useEffect(() => {
@@ -690,20 +690,26 @@ export function App() {
 
     if (gamesInitUidRef.current !== user.uid) {
       gamesInitUidRef.current = user.uid;
-      const seed = new Map<string, { status: OnlineGameDoc['status']; turn: Color }>();
+      const seed = new Map<
+        string,
+        { status: OnlineGameDoc['status']; turn: Color; movesLen: number }
+      >();
       for (const g of myOnlineGames) {
-        seed.set(g.id, { status: g.status, turn: g.turn });
+        seed.set(g.id, { status: g.status, turn: g.turn, movesLen: g.moves.length });
       }
       prevGameStatesRef.current = seed;
       return;
     }
 
     const prevMap = prevGameStatesRef.current;
-    const nextMap = new Map<string, { status: OnlineGameDoc['status']; turn: Color }>();
+    const nextMap = new Map<
+      string,
+      { status: OnlineGameDoc['status']; turn: Color; movesLen: number }
+    >();
     const isHidden = document.visibilityState !== 'visible';
 
     for (const g of myOnlineGames) {
-      nextMap.set(g.id, { status: g.status, turn: g.turn });
+      nextMap.set(g.id, { status: g.status, turn: g.turn, movesLen: g.moves.length });
       const prev = prevMap.get(g.id);
       const myColor: Color | null =
         g.whiteUid === profile.uid ? 'w' : g.blackUid === profile.uid ? 'b' : null;
@@ -732,7 +738,9 @@ export function App() {
         !acceptedNotified &&
         g.status === 'playing' &&
         g.turn === myColor &&
-        ((prev && prev.status === 'playing' && prev.turn !== myColor) ||
+        ((prev &&
+          prev.status === 'playing' &&
+          (prev.turn !== myColor || g.moves.length > prev.movesLen)) ||
           (!prev && g.hostUid !== profile.uid && g.moves.length > 0));
 
       if (turnBecameMine && settingsRef.current.notificationsEnabled && !isViewingThisMatch) {

@@ -433,7 +433,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </p>
                     )}
                     <p className="text-[11px] text-gray-400 leading-relaxed">
-                      Not: Bildirimler uygulama açık veya arka planda beklerken iletilir.
+                      Not: Tarayıcı tabanlı uygulamalarda Android pil tasarrufu nedeniyle uygulama
+                      arka planda uzun süre beklediğinde bağlantı uyutulabilir.
                     </p>
                   </div>
                 )}
