@@ -38,7 +38,7 @@ function clampDelta(value: number | undefined, minDelta: number, maxDelta: numbe
   return Math.max(minDelta, Math.min(maxDelta, Math.trunc(value)));
 }
 
-export async function adjustAppStats(deltas: AppStatsDelta): Promise<void> {
+async function adjustAppStats(deltas: AppStatsDelta): Promise<void> {
   const dReg = clampDelta(deltas.registeredUsers, 0, 1);
   const dGuest = clampDelta(deltas.guestUsers, -1, 1);
   const dOnline = clampDelta(deltas.onlineUsers, -1, 1);
@@ -139,7 +139,7 @@ export function sanitizePhotoUrl(url: string | null | undefined): string {
   return '';
 }
 
-export function parseTimeControlMs(tc: TimeControlOption): { initialMs: number; incrementMs: number } {
+function parseTimeControlMs(tc: TimeControlOption): { initialMs: number; incrementMs: number } {
   if (tc === 'untimed') return { initialMs: 0, incrementMs: 0 };
   const [baseSec, incSec] = tc.split('+').map(Number);
   return { initialMs: baseSec * 1000, incrementMs: incSec * 1000 };
@@ -1029,14 +1029,14 @@ export async function claimTimeoutOnline(gameId: string, loserColor: Color): Pro
 }
 
 export const DEFAULT_AUTO_CLOSE_HOURS = 72;
-export const MAX_AUTO_CLOSE_HOURS = 168;
+const MAX_AUTO_CLOSE_HOURS = 168;
 
-export function clampAutoCloseHours(hours?: number): number {
+function clampAutoCloseHours(hours?: number): number {
   if (!Number.isFinite(hours)) return DEFAULT_AUTO_CLOSE_HOURS;
   return Math.min(MAX_AUTO_CLOSE_HOURS, Math.max(DEFAULT_AUTO_CLOSE_HOURS, Math.round(Number(hours))));
 }
 
-export interface OnlineAbandonState {
+interface OnlineAbandonState {
   timedOutSide: Color | null;
   canClaimTimeoutWin: boolean;
   isStaleAutoExpire: boolean;

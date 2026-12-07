@@ -18,7 +18,7 @@ export const PieceSetProvider: React.FC<{ value: PieceSet; children: React.React
   children,
 }) => <PieceSetContext.Provider value={value}>{children}</PieceSetContext.Provider>;
 
-export function usePieceSet(): PieceSet {
+function usePieceSet(): PieceSet {
   return useContext(PieceSetContext);
 }
 

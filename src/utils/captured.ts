@@ -1,13 +1,13 @@
 import { Chess, Color, PieceSymbol } from 'chess.js';
 
-export type CapturablePiece = Exclude<PieceSymbol, 'k'>;
+type CapturablePiece = Exclude<PieceSymbol, 'k'>;
 
 export interface CapturedGroup {
   type: CapturablePiece;
   count: number;
 }
 
-export interface CapturedSummary {
+interface CapturedSummary {
   capturedByWhite: CapturedGroup[];
   capturedByBlack: CapturedGroup[];
   whiteAdvantage: number;

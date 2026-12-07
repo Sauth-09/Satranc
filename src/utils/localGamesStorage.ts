@@ -9,7 +9,7 @@ const STATS_STORAGE_KEY = 'satranc_local_stats_v1';
 const GUEST_NAME_KEY = 'satranc_guest_display_name_v1';
 const MAX_LOCAL_SLOTS = 20;
 
-export const EMPTY_STATS: PlayerStatsSummary = {
+const EMPTY_STATS: PlayerStatsSummary = {
   played: 0,
   wins: 0,
   draws: 0,
@@ -175,7 +175,7 @@ export function mergeStats(a: PlayerStatsSummary, b: PlayerStatsSummary): Player
   };
 }
 
-export function isMyTurnInLocalSlot(slot: LocalGameSlot): boolean {
+function isMyTurnInLocalSlot(slot: LocalGameSlot): boolean {
   if (slot.status !== 'PLAYING') return false;
   if (slot.mode === 'local') return true;
   try {
@@ -186,7 +186,7 @@ export function isMyTurnInLocalSlot(slot: LocalGameSlot): boolean {
   }
 }
 
-export function isMyTurnInOnlineGame(game: OnlineGameDoc, uid: string | null): boolean {
+function isMyTurnInOnlineGame(game: OnlineGameDoc, uid: string | null): boolean {
   if (!uid || game.status !== 'playing') return false;
   if (game.turn === 'w') return game.whiteUid === uid;
   return game.blackUid === uid;

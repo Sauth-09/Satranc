@@ -11,7 +11,7 @@ import {
 import { BoardTheme } from './ChessBoard';
 import { AuthPanel } from './AuthPanel';
 
-export type GameMode = 'bot' | 'local' | 'online';
+type GameMode = 'bot' | 'local' | 'online';
 export type ColorPreference = 'w' | 'b' | 'random';
 export type TimeControlOption = 'untimed' | '180+2' | '300+0' | '600+0';
 type OnlineSetupTab = 'link' | 'friend' | 'join';

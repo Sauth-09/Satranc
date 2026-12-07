@@ -1,6 +1,6 @@
 export type NotificationPermissionState = NotificationPermission | 'unsupported';
 
-export interface NotificationDeliveryResult {
+interface NotificationDeliveryResult {
   ok: boolean;
   via: 'sw' | 'window' | 'none';
   reason?: string;

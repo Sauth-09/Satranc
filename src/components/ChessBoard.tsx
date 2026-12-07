@@ -12,7 +12,7 @@ export type BoardTheme =
   | 'mahogany'
   | 'plum';
 
-export interface BoardThemePalette {
+interface BoardThemePalette {
   label: string;
   light: string;
   dark: string;

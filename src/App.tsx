@@ -66,8 +66,6 @@ import { db, OperationType, reportFirestoreError } from './firebase';
 import {
   cancelWaitingRoom,
   claimTimeoutOnline,
-  closeAbandonedOnlineGame,
-  getOnlineAbandonState,
   joinOnlineRoom,
   offerDrawOnline,
   recordGlobalGamePlayed,
@@ -77,6 +75,7 @@ import {
   sanitizeDisplayName,
   submitOnlineMove,
 } from './services/onlineService';
+import { useOnlineNotifications } from './hooks/useOnlineNotifications';
 import {
   FriendEntry,
   GameMessageDoc,
@@ -308,39 +307,14 @@ export function App() {
   const prevOnlineStatusRef = useRef<string | null>(null);
   const prevChatLenRef = useRef<number>(0);
   const timeoutClaimedForRef = useRef<string | null>(null);
-  const autoExpiredGamesRef = useRef<Set<string>>(new Set());
   const activeTabRef = useRef<PanelTab>(activeTab);
   const settingsRef = useRef<AppSettings>(settings);
-  const screenRef = useRef<AppScreen>(screen);
-  const configModeRef = useRef<GameConfig['mode']>(config.mode);
-  const onlineGameIdRef = useRef<string | null>(onlineGameId);
   const myOnlineGamesRef = useRef<OnlineGameDoc[]>(myOnlineGames);
   const onlineGameRef = useRef<OnlineGameDoc | null>(onlineGame);
-
-  const reqInitUidRef = useRef<string | null>(null);
-  const seenReqIdsRef = useRef<Set<string>>(new Set());
-  const inviteInitUidRef = useRef<string | null>(null);
-  const seenInviteIdsRef = useRef<Set<string>>(new Set());
-  const gamesInitUidRef = useRef<string | null>(null);
-  const prevGameStatesRef = useRef<
-    Map<string, { status: OnlineGameDoc['status']; turn: Color; movesLen: number }>
-  >(new Map());
 
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
-
-  useEffect(() => {
-    screenRef.current = screen;
-  }, [screen]);
-
-  useEffect(() => {
-    configModeRef.current = config.mode;
-  }, [config.mode]);
-
-  useEffect(() => {
-    onlineGameIdRef.current = onlineGameId;
-  }, [onlineGameId]);
 
   useEffect(() => {
     myOnlineGamesRef.current = myOnlineGames;
@@ -652,156 +626,19 @@ export function App() {
     }
   }, [activeTab]);
 
-  // 1. Notification when a new incoming friend request arrives
-  useEffect(() => {
-    if (!user || !syncReady.requests) {
-      reqInitUidRef.current = null;
-      seenReqIdsRef.current.clear();
-      return;
-    }
-
-    if (reqInitUidRef.current !== user.uid) {
-      reqInitUidRef.current = user.uid;
-      seenReqIdsRef.current = new Set(incomingRequests.map((r) => r.id));
-      return;
-    }
-
-    const added = incomingRequests.filter((r) => !seenReqIdsRef.current.has(r.id));
-    seenReqIdsRef.current = new Set(incomingRequests.map((r) => r.id));
-
-    if (added.length === 0 || !settingsRef.current.notificationsEnabled) return;
-    if (document.visibilityState === 'visible' && screenRef.current === 'friends') return;
-
-    const first = added[0];
-    const senderName = first.fromName?.trim() || 'Bir oyuncu';
-    void showAppNotification({
-      title: 'Yeni Arkadaşlık İsteği',
-      body:
-        added.length === 1
-          ? `${senderName} sana arkadaşlık isteği gönderdi.`
-          : `${senderName} ve ${added.length - 1} kişiden daha arkadaşlık isteğin var.`,
-      tag: 'friend-request',
-    });
-  }, [incomingRequests, syncReady.requests, user]);
-
-  // 2. Notification when a new game invite arrives (while backgrounded; foreground shows InviteToast)
-  useEffect(() => {
-    if (!user || !syncReady.invites) {
-      inviteInitUidRef.current = null;
-      seenInviteIdsRef.current.clear();
-      return;
-    }
-
-    if (inviteInitUidRef.current !== user.uid) {
-      inviteInitUidRef.current = user.uid;
-      seenInviteIdsRef.current = new Set(incomingInvites.map((inv) => inv.id));
-      return;
-    }
-
-    const added = incomingInvites.filter((inv) => !seenInviteIdsRef.current.has(inv.id));
-    seenInviteIdsRef.current = new Set(incomingInvites.map((inv) => inv.id));
-
-    if (added.length === 0 || !settingsRef.current.notificationsEnabled) return;
-    if (document.visibilityState === 'visible' && screenRef.current === 'games') return;
-
-    const first = added[0];
-    const senderName = first.fromName?.trim() || 'Bir arkadaşın';
-    void showAppNotification({
-      title: 'Satranç Maçı Daveti',
-      body: `${senderName} seni satranç maçına davet ediyor.`,
-      tag: `game-invite-${first.id}`,
-    });
-  }, [incomingInvites, syncReady.invites, user]);
-
-  // 3 & 5. Notifications when a sent invite is accepted or when it becomes your turn in an active game
-  useEffect(() => {
-    if (!user || !profile || !syncReady.games) {
-      gamesInitUidRef.current = null;
-      prevGameStatesRef.current.clear();
-      return;
-    }
-
-    if (gamesInitUidRef.current !== user.uid) {
-      gamesInitUidRef.current = user.uid;
-      const seed = new Map<
-        string,
-        { status: OnlineGameDoc['status']; turn: Color; movesLen: number }
-      >();
-      for (const g of myOnlineGames) {
-        seed.set(g.id, { status: g.status, turn: g.turn, movesLen: g.moves.length });
-      }
-      prevGameStatesRef.current = seed;
-      return;
-    }
-
-    const prevMap = prevGameStatesRef.current;
-    const nextMap = new Map<
-      string,
-      { status: OnlineGameDoc['status']; turn: Color; movesLen: number }
-    >();
-    const isHidden = document.visibilityState !== 'visible';
-
-    for (const g of myOnlineGames) {
-      nextMap.set(g.id, { status: g.status, turn: g.turn, movesLen: g.moves.length });
-      const prev = prevMap.get(g.id);
-      const myColor: Color | null =
-        g.whiteUid === profile.uid ? 'w' : g.blackUid === profile.uid ? 'b' : null;
-      if (!myColor) continue;
-
-      const oppName = (myColor === 'w' ? g.blackName : g.whiteName)?.trim() || 'Rakibin';
-      const isViewingThisMatch =
-        !isHidden &&
-        screenRef.current === 'play' &&
-        configModeRef.current === 'online' &&
-        onlineGameIdRef.current === g.id;
-
-      let acceptedNotified = false;
-      if (g.hostUid === profile.uid && g.status === 'playing' && prev?.status === 'waiting') {
-        acceptedNotified = true;
-        if (settingsRef.current.notificationsEnabled && !isViewingThisMatch) {
-          void showAppNotification({
-            title: 'Maç Davetin Kabul Edildi',
-            body: `${oppName} davetini kabul etti, oyun başlıyor!`,
-            tag: `game-accepted-${g.id}`,
-          });
-        }
-      }
-
-      const turnBecameMine =
-        !acceptedNotified &&
-        g.status === 'playing' &&
-        g.turn === myColor &&
-        ((prev &&
-          prev.status === 'playing' &&
-          (prev.turn !== myColor || g.moves.length > prev.movesLen)) ||
-          (!prev && g.hostUid !== profile.uid && g.moves.length > 0));
-
-      if (turnBecameMine && settingsRef.current.notificationsEnabled && !isViewingThisMatch) {
-        void showAppNotification({
-          title: 'Sıra Sende',
-          body: `${oppName} hamlesini yaptı, hamle sırası sende.`,
-          tag: `turn-${g.id}`,
-        });
-      }
-    }
-
-    prevGameStatesRef.current = nextMap;
-  }, [myOnlineGames, profile, syncReady.games, user]);
-
-  // Automatically close online games inactive for the configured duration (72h–168h)
-  useEffect(() => {
-    if (!user || !syncReady.games) return;
-    const nowMs = Date.now();
-    const thresholdHours = settings.onlineAutoCloseHours ?? 72;
-    for (const g of myOnlineGames) {
-      if (g.status !== 'playing' || autoExpiredGamesRef.current.has(g.id)) continue;
-      const state = getOnlineAbandonState(g, user.uid, thresholdHours, nowMs);
-      if (state.isStaleAutoExpire) {
-        autoExpiredGamesRef.current.add(g.id);
-        void closeAbandonedOnlineGame(g.id, user.uid, thresholdHours).catch(() => {});
-      }
-    }
-  }, [myOnlineGames, settings.onlineAutoCloseHours, syncReady.games, user]);
+  useOnlineNotifications({
+    uid: user?.uid ?? null,
+    profile,
+    syncReady,
+    incomingRequests,
+    incomingInvites,
+    myOnlineGames,
+    notificationsEnabled: settings.notificationsEnabled,
+    onlineAutoCloseHours: settings.onlineAutoCloseHours ?? 72,
+    screen,
+    configMode: config.mode,
+    onlineGameId,
+  });
 
   // Derive active game state cleanly across bot/local vs online
   const onlineHistory = useMemo(
@@ -2152,7 +1989,13 @@ export function App() {
         )}
 
         {screen === 'games' && (
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <div className="max-w-4xl mx-auto p-6 rounded-2xl bg-[#1C2129] border border-white/8 text-center text-xs text-gray-400">
+                Yükleniyor...
+              </div>
+            }
+          >
             <MyGamesView
               activeGames={activeGames}
               finishedLocalGames={finishedLocalGames}
@@ -2187,7 +2030,7 @@ export function App() {
               </p>
             </div>
             <div className="p-4 sm:p-5 rounded-2xl bg-[#1C2129] border border-white/10">
-              <Suspense fallback={null}>
+              <Suspense fallback={<div className="py-6 text-center text-xs text-gray-400">Yükleniyor...</div>}>
                 <FriendsPanel
                   guestName={guestName}
                   onInviteFriend={(friend) => {
@@ -2208,7 +2051,13 @@ export function App() {
         )}
 
         {screen === 'profile' && (
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <div className="max-w-4xl mx-auto p-6 rounded-2xl bg-[#1C2129] border border-white/8 text-center text-xs text-gray-400">
+                Yükleniyor...
+              </div>
+            }
+          >
             <ProfileView
               guestName={guestName}
               onSaveGuestName={(nextName) => {
@@ -2460,7 +2309,7 @@ export function App() {
             </div>
 
             {activeTab === 'chat' && config.mode === 'online' && onlineGame && profile ? (
-              <Suspense fallback={null}>
+              <Suspense fallback={<div className="p-6 text-center text-xs text-gray-400">Yükleniyor...</div>}>
                 <OnlineChatPanel game={onlineGame} profile={profile} messages={chatMessages} />
               </Suspense>
             ) : activeTab === 'moves' ? (
@@ -2647,7 +2496,7 @@ export function App() {
                 </div>
               </>
             ) : (
-              <Suspense fallback={null}>
+              <Suspense fallback={<div className="p-6 text-center text-xs text-gray-400">Yükleniyor...</div>}>
                 <DetailedInfoPanel
                   fen={displayedFen}
                   pgnText={pgnText}

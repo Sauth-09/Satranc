@@ -12,7 +12,7 @@ export interface EnrichedCandidate {
   winProbability: number;
 }
 
-export interface MaiaMovePrediction {
+interface MaiaMovePrediction {
   from: Square;
   to: Square;
   promotion?: PieceSymbol;

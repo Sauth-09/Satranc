@@ -221,7 +221,7 @@ export function selectBotMove(fen: string, difficulty: BotDifficulty): Move | nu
   return bestMove;
 }
 
-export interface FallbackCandidate {
+interface FallbackCandidate {
   uci: string;
   san: string;
   probability: number;
@@ -229,7 +229,7 @@ export interface FallbackCandidate {
   winProbability: number;
 }
 
-export interface FallbackAnalysisResult {
+interface FallbackAnalysisResult {
   bestMove: Move;
   wdl: { win: number; draw: number; loss: number };
   winProbability: number;

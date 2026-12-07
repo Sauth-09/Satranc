@@ -42,10 +42,10 @@ import {
   PublicProfile,
 } from '../types/online';
 
-export type AuthProviderKind = 'anonymous' | 'password' | 'google';
-export type AuthStateHint = 'signed_in' | 'signed_out' | null;
+type AuthProviderKind = 'anonymous' | 'password' | 'google';
+type AuthStateHint = 'signed_in' | 'signed_out' | null;
 
-export interface CachedAuthProfile {
+interface CachedAuthProfile {
   uid: string;
   displayName: string;
   friendCode?: string;
