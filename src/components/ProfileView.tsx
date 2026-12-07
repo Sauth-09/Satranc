@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { sanitizeDisplayName } from '../services/onlineService';
 import { PlayerStatsSummary } from '../types/localGames';
+import { isAndroidWebViewEnvironment } from '../utils/notifications';
 import { AuthPanel } from './AuthPanel';
 
 interface ProfileViewProps {
@@ -427,28 +428,36 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             )}
 
             {upgradeTab === 'google' && (
-              <div className="p-3.5 rounded-xl bg-[#12151A] border border-white/8 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <p className="text-xs text-gray-400 leading-relaxed">
-                  Google penceresi yalnızca kimlik doğrulama için açılır; uygulama şifrenizi görmez.
-                  Mevcut arkadaş kodunuz ve maçlarınız Google hesabınıza aktarılır.
-                </p>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setUpgradeTab('none')}
-                    className="min-h-[40px] px-3 py-1.5 text-xs text-gray-400 hover:text-white cursor-pointer"
-                  >
-                    Vazgeç
-                  </button>
-                  <button
-                    type="button"
-                    disabled={signingIn}
-                    onClick={() => void handleLinkGoogle()}
-                    className="min-h-[40px] px-4 py-1.5 text-xs font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-55 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    {signingIn ? 'Bağlanıyor...' : 'Google ile Bağla'}
-                  </button>
+              <div className="p-3.5 rounded-xl bg-[#12151A] border border-white/8 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-xs text-gray-400 leading-relaxed">
+                    Google penceresi yalnızca kimlik doğrulama için açılır; uygulama şifrenizi görmez.
+                    Mevcut arkadaş kodunuz ve maçlarınız Google hesabınıza aktarılır.
+                  </p>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setUpgradeTab('none')}
+                      className="min-h-[40px] px-3 py-1.5 text-xs text-gray-400 hover:text-white cursor-pointer"
+                    >
+                      Vazgeç
+                    </button>
+                    <button
+                      type="button"
+                      disabled={signingIn}
+                      onClick={() => void handleLinkGoogle()}
+                      className="min-h-[40px] px-4 py-1.5 text-xs font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-55 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      {signingIn ? 'Bağlanıyor...' : 'Google ile Bağla'}
+                    </button>
+                  </div>
                 </div>
+                {isAndroidWebViewEnvironment() && (
+                  <p className="text-[11px] text-amber-200/90 leading-relaxed bg-amber-500/10 border border-amber-400/25 rounded-lg px-2.5 py-2">
+                    Not: Mobil APK içinde Google açılır penceresi desteklenmeyebilir; E-posta Bağla
+                    seçeneği doğrudan çalışır.
+                  </p>
+                )}
               </div>
             )}
           </div>

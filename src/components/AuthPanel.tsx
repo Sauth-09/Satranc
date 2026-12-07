@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Mail, ShieldCheck, UserRound, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { isAndroidWebViewEnvironment } from '../utils/notifications';
 
 type AuthTab = 'guest' | 'email' | 'google';
 type EmailMode = 'login' | 'register' | 'reset';
@@ -420,6 +421,13 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
               fotoğrafınız alınır.
             </p>
           </div>
+
+          {isAndroidWebViewEnvironment() && (
+            <p className="text-[11px] text-amber-200/90 leading-relaxed bg-amber-500/10 border border-amber-400/25 rounded-lg px-2.5 py-2">
+              Not: Mobil APK / WebView ortamında Google penceresi güvenlik nedeniyle engellenebilir.
+              Sorun yaşarsanız E-posta/Şifre veya Misafir girişini kullanabilirsiniz.
+            </p>
+          )}
 
           <button
             type="button"

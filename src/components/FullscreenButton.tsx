@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Maximize2, Minimize2 } from 'lucide-react';
+import { isCapacitorNativeApp } from '../utils/notifications';
 
 interface FullscreenDocument extends Document {
   webkitFullscreenElement?: Element | null;
@@ -65,7 +66,7 @@ export const FullscreenButton: React.FC = () => {
     };
   }, []);
 
-  if (isInstalledPWA || !supported) return null;
+  if (isCapacitorNativeApp() || isInstalledPWA || !supported) return null;
 
   const handleToggleFullscreen = async () => {
     const doc = document as FullscreenDocument;

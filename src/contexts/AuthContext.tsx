@@ -41,6 +41,7 @@ import {
   OnlineGameDoc,
   PublicProfile,
 } from '../types/online';
+import { isAndroidWebViewEnvironment } from '../utils/notifications';
 
 type AuthProviderKind = 'anonymous' | 'password' | 'google';
 type AuthStateHint = 'signed_in' | 'signed_out' | null;
@@ -169,7 +170,11 @@ function mapFirebaseAuthError(error: unknown, fallbackMessage: string): string {
     case 'auth/cancelled-popup-request':
       return 'Giriş penceresi kapatıldı. İstediğiniz zaman tekrar deneyebilirsiniz.';
     case 'auth/popup-blocked':
-      return 'Tarayıcı açılır pencereyi engelledi. Lütfen açılır pencerelere izin verin.';
+      return isAndroidWebViewEnvironment()
+        ? 'APK içinde Google açılır penceresi desteklenmiyor. E-posta ve şifreyle veya misafir olarak giriş yapabilirsiniz.'
+        : 'Tarayıcı açılır pencereyi engelledi. Lütfen açılır pencerelere izin verin.';
+    case 'auth/operation-not-supported-in-this-environment':
+      return 'Bu ortamda açılır pencere ile Google girişi desteklenmiyor. E-posta ve şifreyle veya misafir olarak giriş yapabilirsiniz.';
     case 'auth/unauthorized-domain':
       return `Bu alan adı (${window.location.hostname}) henüz Firebase Yetkili Alan Adları listesinde değil.`;
     case 'auth/requires-recent-login':

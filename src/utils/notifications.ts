@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
+
 export type NotificationPermissionState = NotificationPermission | 'unsupported';
 
 interface NotificationDeliveryResult {
@@ -8,61 +11,24 @@ interface NotificationDeliveryResult {
 
 type CapacitorPermissionStatus = 'prompt' | 'prompt-with-rationale' | 'granted' | 'denied';
 
-interface CapacitorLocalNotificationsPlugin {
-  checkPermissions?: () => Promise<{ display?: CapacitorPermissionStatus }>;
-  requestPermissions?: () => Promise<{ display?: CapacitorPermissionStatus }>;
-  createChannel?: (channel: {
-    id: string;
-    name: string;
-    description?: string;
-    importance?: number;
-    visibility?: number;
-    sound?: string;
-    vibration?: boolean;
-  }) => Promise<void>;
-  schedule: (options: {
-    notifications: Array<{
-      id: number;
-      title: string;
-      body: string;
-      channelId?: string;
-      extra?: Record<string, unknown>;
-    }>;
-  }) => Promise<unknown>;
-}
-
 interface AndroidNotificationBridge {
   showNotification?: (title: string, body: string, tag?: string) => void;
 }
 
 interface WindowWithNativeBridges extends Window {
-  Capacitor?: {
-    isNativePlatform?: () => boolean;
-    getPlatform?: () => string;
-    Plugins?: {
-      LocalNotifications?: CapacitorLocalNotificationsPlugin;
-    };
-  };
   AndroidNotificationBridge?: AndroidNotificationBridge;
   AndroidBridge?: AndroidNotificationBridge;
 }
 
 const CAPACITOR_CHANNEL_ID = 'satranc_alerts';
+export const PUBLIC_APP_URL = 'https://sauth-09.github.io/Satranc/';
+
 let cachedCapacitorPerm: NotificationPermissionState | null = null;
 let capacitorChannelReady = false;
 
 function getNativeWindow(): WindowWithNativeBridges | null {
   if (typeof window === 'undefined') return null;
   return window as WindowWithNativeBridges;
-}
-
-function getCapacitorLocalNotifications(): CapacitorLocalNotificationsPlugin | null {
-  const win = getNativeWindow();
-  const plugin = win?.Capacitor?.Plugins?.LocalNotifications;
-  if (plugin && typeof plugin.schedule === 'function') {
-    return plugin;
-  }
-  return null;
 }
 
 function getAndroidBridge(): AndroidNotificationBridge | null {
@@ -77,20 +43,25 @@ function getAndroidBridge(): AndroidNotificationBridge | null {
 }
 
 export function isCapacitorNativeApp(): boolean {
-  const win = getNativeWindow();
   try {
-    if (win?.Capacitor?.isNativePlatform?.()) return true;
-    const platform = win?.Capacitor?.getPlatform?.();
-    return platform === 'android' || platform === 'ios';
+    return Capacitor.isNativePlatform();
   } catch {
     return false;
   }
 }
 
 export function isAndroidWebViewEnvironment(): boolean {
+  if (isCapacitorNativeApp()) return true;
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
-  return isCapacitorNativeApp() || (/android/i.test(ua) && /; wv\)/i.test(ua));
+  return /android/i.test(ua) && /; wv\)/i.test(ua);
+}
+
+export function getPublicShareBaseUrl(): string {
+  if (typeof window === 'undefined' || isAndroidWebViewEnvironment()) {
+    return PUBLIC_APP_URL;
+  }
+  return `${window.location.origin}${window.location.pathname}`;
 }
 
 function mapCapacitorPermission(display?: CapacitorPermissionStatus): NotificationPermissionState {
@@ -108,31 +79,33 @@ function hashTagToInt32(tag: string): number {
   return positive > 0 ? positive : 1;
 }
 
-async function ensureCapacitorChannel(plugin: CapacitorLocalNotificationsPlugin): Promise<void> {
-  if (capacitorChannelReady || typeof plugin.createChannel !== 'function') return;
+async function ensureCapacitorChannel(): Promise<void> {
+  if (capacitorChannelReady || !isCapacitorNativeApp()) return;
   try {
-    await plugin.createChannel({
-      id: CAPACITOR_CHANNEL_ID,
-      name: 'Satranç Bildirimleri',
-      description: 'Arkadaşlık istekleri, maç davetleri, hamle sırası ve sohbet bildirimleri',
-      importance: 4,
-      visibility: 1,
-      sound: 'default',
-      vibration: true,
-    });
+    if (Capacitor.getPlatform() === 'android') {
+      await LocalNotifications.createChannel({
+        id: CAPACITOR_CHANNEL_ID,
+        name: 'Satranç Bildirimleri',
+        description: 'Arkadaşlık istekleri, maç davetleri, hamle sırası ve sohbet bildirimleri',
+        importance: 4,
+        visibility: 1,
+        sound: 'default',
+        vibration: true,
+      });
+    }
     capacitorChannelReady = true;
   } catch {
-    // Some Capacitor versions or iOS ignore createChannel
+    // Ignore channel errors on unsupported OS versions
   }
 }
 
 export function isNotificationSupported(): boolean {
-  if (getCapacitorLocalNotifications() || getAndroidBridge()) return true;
+  if (isCapacitorNativeApp() || getAndroidBridge()) return true;
   return typeof window !== 'undefined' && 'Notification' in window;
 }
 
 export function getNotificationPermission(): NotificationPermissionState {
-  if (getCapacitorLocalNotifications()) {
+  if (isCapacitorNativeApp()) {
     return cachedCapacitorPerm ?? 'default';
   }
   if (getAndroidBridge()) {
@@ -145,19 +118,14 @@ export function getNotificationPermission(): NotificationPermissionState {
 }
 
 export async function syncNotificationPermission(): Promise<NotificationPermissionState> {
-  const localNotif = getCapacitorLocalNotifications();
-  if (localNotif) {
-    if (typeof localNotif.checkPermissions === 'function') {
-      try {
-        const res = await localNotif.checkPermissions();
-        cachedCapacitorPerm = mapCapacitorPermission(res?.display);
-        return cachedCapacitorPerm;
-      } catch {
-        return cachedCapacitorPerm ?? 'default';
-      }
+  if (isCapacitorNativeApp()) {
+    try {
+      const res = await LocalNotifications.checkPermissions();
+      cachedCapacitorPerm = mapCapacitorPermission(res?.display as CapacitorPermissionStatus | undefined);
+      return cachedCapacitorPerm;
+    } catch {
+      return cachedCapacitorPerm ?? 'default';
     }
-    cachedCapacitorPerm = 'granted';
-    return 'granted';
   }
 
   if (getAndroidBridge()) {
@@ -172,17 +140,12 @@ export async function syncNotificationPermission(): Promise<NotificationPermissi
 }
 
 export async function requestNotificationPermission(): Promise<NotificationPermissionState> {
-  const localNotif = getCapacitorLocalNotifications();
-  if (localNotif) {
+  if (isCapacitorNativeApp()) {
     try {
-      await ensureCapacitorChannel(localNotif);
-      if (typeof localNotif.requestPermissions === 'function') {
-        const res = await localNotif.requestPermissions();
-        cachedCapacitorPerm = mapCapacitorPermission(res?.display);
-        return cachedCapacitorPerm;
-      }
-      cachedCapacitorPerm = 'granted';
-      return 'granted';
+      await ensureCapacitorChannel();
+      const res = await LocalNotifications.requestPermissions();
+      cachedCapacitorPerm = mapCapacitorPermission(res?.display as CapacitorPermissionStatus | undefined);
+      return cachedCapacitorPerm;
     } catch {
       return cachedCapacitorPerm ?? 'denied';
     }
@@ -259,8 +222,7 @@ export async function showAppNotification(params: {
 }): Promise<NotificationDeliveryResult> {
   const { title, body, tag } = params;
 
-  const localNotif = getCapacitorLocalNotifications();
-  if (localNotif) {
+  if (isCapacitorNativeApp()) {
     try {
       const perm = await syncNotificationPermission();
       if (perm !== 'granted') {
@@ -270,8 +232,8 @@ export async function showAppNotification(params: {
           reason: 'Uygulama bildirim izni henüz verilmemiş.',
         };
       }
-      await ensureCapacitorChannel(localNotif);
-      await localNotif.schedule({
+      await ensureCapacitorChannel();
+      await LocalNotifications.schedule({
         notifications: [
           {
             id: hashTagToInt32(tag),

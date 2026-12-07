@@ -21,6 +21,7 @@ import { saveAdminGlobalStats } from '../services/onlineService';
 import { AppStatsDoc } from '../types/online';
 import { PlayerStatsSummary } from '../types/localGames';
 import { UnifiedGameCardItem } from '../utils/localGamesStorage';
+import { isCapacitorNativeApp } from '../utils/notifications';
 
 interface HomeViewProps {
   displayName: string | null;
@@ -333,17 +334,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <span>Paylaş</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => void handleReloadApp()}
-            disabled={reloadingApp}
-            className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/8 text-xs font-medium text-gray-100 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 text-amber-400 shrink-0 ${reloadingApp ? 'animate-spin' : ''}`}
-            />
-            <span>{reloadingApp ? 'Yenileniyor...' : 'Uygulamayı Yenile'}</span>
-          </button>
+          {!isCapacitorNativeApp() && (
+            <button
+              type="button"
+              onClick={() => void handleReloadApp()}
+              disabled={reloadingApp}
+              className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1C2129] hover:bg-[#262C36] border border-white/8 text-xs font-medium text-gray-100 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-amber-400 shrink-0 ${reloadingApp ? 'animate-spin' : ''}`}
+              />
+              <span>{reloadingApp ? 'Yenileniyor...' : 'Uygulamayı Yenile'}</span>
+            </button>
+          )}
 
           <button
             type="button"

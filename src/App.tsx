@@ -21,6 +21,7 @@ import {
   Gamepad2,
   User as UserIcon,
 } from 'lucide-react';
+import { App as CapacitorApp } from '@capacitor/app';
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { MoveWdl } from 'maia3-js/web';
 import { BoardThemeProvider, ChessBoard } from './components/ChessBoard';
@@ -107,7 +108,13 @@ import {
   upsertLocalGame,
 } from './utils/localGamesStorage';
 import { formatShortDateTime } from './utils/dateTime';
-import { showAppNotification } from './utils/notifications';
+import {
+  getPublicShareBaseUrl,
+  isCapacitorNativeApp,
+  requestNotificationPermission,
+  showAppNotification,
+  syncNotificationPermission,
+} from './utils/notifications';
 import { soundEngine } from './utils/sound';
 
 type AppScreen = 'home' | 'games' | 'friends' | 'profile' | 'play';
@@ -358,6 +365,28 @@ export function App() {
       // ignore history errors
     }
   }, []);
+
+  // Warm native APK notification permission and request once on Android 13+ first launch
+  useEffect(() => {
+    if (!isCapacitorNativeApp() || !settingsRef.current.notificationsEnabled) return;
+    let active = true;
+    void (async () => {
+      const perm = await syncNotificationPermission();
+      if (!active || perm !== 'default') return;
+      try {
+        const key = 'satranc_apk_notif_prompted_v1';
+        if (window.localStorage.getItem(key) === '1') return;
+        window.localStorage.setItem(key, '1');
+      } catch {
+        // ignore storage errors
+      }
+      await requestNotificationPermission();
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
 
   useEffect(() => {
     const unsubscribe = maiaEngine.subscribe((nextState, nextProgress) => {
@@ -802,6 +831,70 @@ export function App() {
     },
     [flushActiveLocalClocks, screen],
   );
+
+  // Handle Android hardware Back button cleanly inside Capacitor APK
+  const apkBackActionRef = useRef<() => boolean>(() => false);
+  useEffect(() => {
+    apkBackActionRef.current = () => {
+      if (newGameOpen) {
+        setNewGameOpen(false);
+        return true;
+      }
+      if (authModalOpen) {
+        setAuthModalOpen(false);
+        return true;
+      }
+      if (settingsOpen) {
+        setSettingsOpen(false);
+        return true;
+      }
+      if (shareOpen) {
+        setShareOpen(false);
+        return true;
+      }
+      if (infoTopic !== null) {
+        setInfoTopic(null);
+        return true;
+      }
+      if (screen !== 'home') {
+        navigateToScreen('home');
+        return true;
+      }
+      return false;
+    };
+  }, [
+    authModalOpen,
+    infoTopic,
+    navigateToScreen,
+    newGameOpen,
+    screen,
+    settingsOpen,
+    shareOpen,
+  ]);
+
+  useEffect(() => {
+    if (!isCapacitorNativeApp()) return;
+    let removed = false;
+    let listenerHandle: { remove: () => Promise<void> } | null = null;
+    void CapacitorApp.addListener('backButton', () => {
+      const handled = apkBackActionRef.current();
+      if (!handled) {
+        void CapacitorApp.exitApp();
+      }
+    }).then((handle) => {
+      if (removed) {
+        void handle.remove();
+      } else {
+        listenerHandle = handle;
+      }
+    });
+    return () => {
+      removed = true;
+      if (listenerHandle) {
+        void listenerHandle.remove();
+      }
+    };
+  }, []);
 
   const startNewGame = useCallback(
     (nextConfig: GameConfig) => {
@@ -1291,17 +1384,15 @@ export function App() {
 
   const handleCopyRoomLink = () => {
     if (!onlineGameId || !navigator.clipboard) return;
-    const shareUrl = `${window.location.origin}${window.location.pathname}?oda=${onlineGameId}`;
+    const baseUrl = getPublicShareBaseUrl();
+    const shareUrl = `${baseUrl}?oda=${onlineGameId}`;
     navigator.clipboard.writeText(shareUrl).then(() => {
       setCopiedRoomLink(true);
       window.setTimeout(() => setCopiedRoomLink(false), 1800);
     });
   };
 
-  const appShareUrl = useMemo(() => {
-    if (typeof window === 'undefined') return 'https://sauth-09.github.io/Satranc/';
-    return `${window.location.origin}${window.location.pathname}`;
-  }, []);
+  const appShareUrl = useMemo(() => getPublicShareBaseUrl(), []);
 
   const whatsappShareHref = useMemo(() => {
     const text = `Hadi satranç oynayalım.\n${appShareUrl}`;
