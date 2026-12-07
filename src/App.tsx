@@ -77,8 +77,6 @@ import {
   computeOnlineStats,
   createLocalGameId,
   deleteLocalGame,
-  dismissOnlineGame,
-  loadDismissedOnlineGames,
   loadGuestDisplayName,
   loadLocalGames,
   loadLocalStats,
@@ -220,9 +218,6 @@ export function App() {
   const [screen, setScreen] = useState<AppScreen>(() => (hasAutostartInUrl() ? 'play' : 'home'));
   const [localGames, setLocalGames] = useState<LocalGameSlot[]>(() => loadLocalGames());
   const [localStats, setLocalStats] = useState<PlayerStatsSummary>(() => loadLocalStats());
-  const [dismissedOnlineGames, setDismissedOnlineGames] = useState<Record<string, number>>(() =>
-    loadDismissedOnlineGames(),
-  );
   const [guestName, setGuestName] = useState<string>(() => loadGuestDisplayName());
   const [activeLocalGameId, setActiveLocalGameId] = useState<string | null>(null);
   const activeLocalCreatedAtRef = useRef<number>(Date.now());
@@ -752,19 +747,20 @@ export function App() {
     prevGameStatesRef.current = nextMap;
   }, [myOnlineGames, profile, syncReady.games, user]);
 
-  // Automatically close online games inactive for 7+ days so abandoned matches never linger forever
+  // Automatically close online games inactive for the configured duration (72h–168h)
   useEffect(() => {
     if (!user || !syncReady.games) return;
     const nowMs = Date.now();
+    const thresholdHours = settings.onlineAutoCloseHours ?? 72;
     for (const g of myOnlineGames) {
       if (g.status !== 'playing' || autoExpiredGamesRef.current.has(g.id)) continue;
-      const state = getOnlineAbandonState(g, user.uid, nowMs);
+      const state = getOnlineAbandonState(g, user.uid, thresholdHours, nowMs);
       if (state.isStaleAutoExpire) {
         autoExpiredGamesRef.current.add(g.id);
-        void closeAbandonedOnlineGame(g.id, user.uid).catch(() => {});
+        void closeAbandonedOnlineGame(g.id, user.uid, thresholdHours).catch(() => {});
       }
     }
-  }, [myOnlineGames, syncReady.games, user]);
+  }, [myOnlineGames, settings.onlineAutoCloseHours, syncReady.games, user]);
 
   // Derive active game state cleanly across bot/local vs online
   const onlineHistory = useMemo(
@@ -1063,18 +1059,6 @@ export function App() {
 
   const handleClaimOnlineTimeout = useCallback((gameId: string, loserColor: Color) => {
     void claimTimeoutOnline(gameId, loserColor).catch(() => {});
-  }, []);
-
-  const handleCloseAbandonedOnlineGame = useCallback(
-    (gameId: string) => {
-      if (!user) return;
-      void closeAbandonedOnlineGame(gameId, user.uid).catch(() => {});
-    },
-    [user],
-  );
-
-  const handleDismissOnlineGame = useCallback((gameId: string, updatedAtMs: number) => {
-    setDismissedOnlineGames(dismissOnlineGame(gameId, updatedAtMs));
   }, []);
 
   const commitMove = useCallback(
@@ -1565,8 +1549,13 @@ export function App() {
 
   const activeGames = useMemo(
     () =>
-      buildUnifiedActiveGames(localGames, myOnlineGames, user?.uid ?? null, dismissedOnlineGames),
-    [dismissedOnlineGames, localGames, myOnlineGames, user?.uid],
+      buildUnifiedActiveGames(
+        localGames,
+        myOnlineGames,
+        user?.uid ?? null,
+        settings.onlineAutoCloseHours ?? 72,
+      ),
+    [localGames, myOnlineGames, settings.onlineAutoCloseHours, user?.uid],
   );
   const finishedLocalGames = useMemo(
     () => localGames.filter((g) => g.status === 'GAME_OVER'),
@@ -2120,6 +2109,7 @@ export function App() {
             finishedLocalGames={finishedLocalGames}
             finishedOnlineGames={finishedOnlineGames}
             incomingInvites={incomingInvites}
+            autoCloseHours={settings.onlineAutoCloseHours ?? 72}
             profile={profile}
             currentUid={user?.uid ?? null}
             isSignedIn={Boolean(user && profile)}
@@ -2130,8 +2120,6 @@ export function App() {
             onDeleteLocalGame={handleDeleteLocalGame}
             onCancelOnlineRoom={handleCancelOnlineRoom}
             onClaimOnlineTimeout={handleClaimOnlineTimeout}
-            onCloseAbandonedOnlineGame={handleCloseAbandonedOnlineGame}
-            onDismissOnlineGame={handleDismissOnlineGame}
             onJoinedOnlineGame={enterOnlineGame}
             onSignIn={() => setAuthModalOpen(true)}
           />

@@ -1024,13 +1024,17 @@ export async function claimTimeoutOnline(gameId: string, loserColor: Color): Pro
   }
 }
 
-export const STALLED_OPPONENT_HOURS = 24;
-export const AUTO_ARCHIVE_DAYS = 7;
+export const DEFAULT_AUTO_CLOSE_HOURS = 72;
+export const MAX_AUTO_CLOSE_HOURS = 168;
+
+export function clampAutoCloseHours(hours?: number): number {
+  if (!Number.isFinite(hours)) return DEFAULT_AUTO_CLOSE_HOURS;
+  return Math.min(MAX_AUTO_CLOSE_HOURS, Math.max(DEFAULT_AUTO_CLOSE_HOURS, Math.round(Number(hours))));
+}
 
 export interface OnlineAbandonState {
   timedOutSide: Color | null;
   canClaimTimeoutWin: boolean;
-  canCloseNeutrally: boolean;
   isStaleAutoExpire: boolean;
   inactiveMs: number;
 }
@@ -1038,13 +1042,13 @@ export interface OnlineAbandonState {
 export function getOnlineAbandonState(
   game: OnlineGameDoc,
   uid: string | null,
+  autoCloseHours: number = DEFAULT_AUTO_CLOSE_HOURS,
   nowMs: number = Date.now(),
 ): OnlineAbandonState {
   if (game.status !== 'playing' || !uid) {
     return {
       timedOutSide: null,
       canClaimTimeoutWin: false,
-      canCloseNeutrally: false,
       isStaleAutoExpire: false,
       inactiveMs: 0,
     };
@@ -1055,13 +1059,11 @@ export function getOnlineAbandonState(
     return {
       timedOutSide: null,
       canClaimTimeoutWin: false,
-      canCloseNeutrally: false,
       isStaleAutoExpire: false,
       inactiveMs: 0,
     };
   }
 
-  const isMyTurn = game.turn === myColor;
   const lastActivityMs =
     game.lastMoveAt?.toMillis() ??
     game.updatedAt?.toMillis() ??
@@ -1079,24 +1081,22 @@ export function getOnlineAbandonState(
   }
 
   const canClaimTimeoutWin = timedOutSide !== null && timedOutSide !== myColor;
-  const updatedMs = game.updatedAt?.toMillis() ?? lastActivityMs;
-  const staleSinceUpdateMs = Math.max(0, nowMs - updatedMs);
-  const isStaleAutoExpire = staleSinceUpdateMs >= AUTO_ARCHIVE_DAYS * 24 * 60 * 60 * 1000;
-  const canCloseNeutrally =
-    game.moves.length === 0 ||
-    (!isMyTurn && inactiveMs >= STALLED_OPPONENT_HOURS * 60 * 60 * 1000) ||
-    isStaleAutoExpire;
+  const thresholdHours = clampAutoCloseHours(autoCloseHours);
+  const isStaleAutoExpire = inactiveMs >= thresholdHours * 60 * 60 * 1000;
 
   return {
     timedOutSide,
     canClaimTimeoutWin,
-    canCloseNeutrally,
     isStaleAutoExpire,
     inactiveMs,
   };
 }
 
-export async function closeAbandonedOnlineGame(gameId: string, uid: string): Promise<boolean> {
+export async function closeAbandonedOnlineGame(
+  gameId: string,
+  uid: string,
+  autoCloseHours: number = DEFAULT_AUTO_CLOSE_HOURS,
+): Promise<boolean> {
   const gameRef = doc(db, 'games', gameId);
   try {
     return await runTransaction(db, async (tx) => {
@@ -1104,16 +1104,15 @@ export async function closeAbandonedOnlineGame(gameId: string, uid: string): Pro
       if (!snap.exists()) return false;
       const data = snap.data() as Omit<OnlineGameDoc, 'id'>;
       const gameDoc: OnlineGameDoc = { id: snap.id, ...data };
-      const state = getOnlineAbandonState(gameDoc, uid);
-      if (data.status !== 'playing' || !state.canCloseNeutrally) {
+      const state = getOnlineAbandonState(gameDoc, uid, autoCloseHours);
+      if (data.status !== 'playing' || !state.isStaleAutoExpire) {
         return false;
       }
 
       tx.update(gameRef, {
         status: 'finished',
         winner: '',
-        endReason:
-          data.moves.length === 0 ? 'Başlamadan İptal Edildi' : 'Terk Edildi (Zaman Aşımı)',
+        endReason: 'Uzun Süre Hamle Yapılmadı',
         drawOfferBy: '',
         updatedAt: serverTimestamp(),
       });

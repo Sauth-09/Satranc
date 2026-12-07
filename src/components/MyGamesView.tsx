@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Color } from 'chess.js';
-import { EyeOff, Gamepad2, Home, Mail, Swords, Trash2, Trophy } from 'lucide-react';
+import { Gamepad2, Home, Mail, Swords, Trash2, Trophy } from 'lucide-react';
 import { acceptGameInvite, declineGameInvite } from '../services/onlineService';
 import { LocalGameSlot } from '../types/localGames';
 import { GameInviteDoc, OnlineGameDoc, PublicProfile } from '../types/online';
@@ -23,6 +23,7 @@ interface MyGamesViewProps {
   finishedLocalGames: LocalGameSlot[];
   finishedOnlineGames: OnlineGameDoc[];
   incomingInvites: GameInviteDoc[];
+  autoCloseHours: number;
   profile: PublicProfile | null;
   currentUid: string | null;
   isSignedIn: boolean;
@@ -33,8 +34,6 @@ interface MyGamesViewProps {
   onDeleteLocalGame: (gameId: string) => void;
   onCancelOnlineRoom: (gameId: string) => void;
   onClaimOnlineTimeout: (gameId: string, loserColor: Color) => void;
-  onCloseAbandonedOnlineGame: (gameId: string) => void;
-  onDismissOnlineGame: (gameId: string, updatedAtMs: number) => void;
   onJoinedOnlineGame: (gameId: string, timeControl: TimeControlOption) => void;
   onSignIn: () => void;
 }
@@ -44,6 +43,7 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
   finishedLocalGames,
   finishedOnlineGames,
   incomingInvites,
+  autoCloseHours,
   profile,
   currentUid,
   isSignedIn,
@@ -54,15 +54,12 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
   onDeleteLocalGame,
   onCancelOnlineRoom,
   onClaimOnlineTimeout,
-  onCloseAbandonedOnlineGame,
-  onDismissOnlineGame,
   onJoinedOnlineGame,
   onSignIn,
 }) => {
   const [activeTab, setActiveTab] = useState<GamesTab>('active');
   const [busyInviteId, setBusyInviteId] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
-  const [activeNotice, setActiveNotice] = useState<string | null>(null);
 
   const myTurnCount = useMemo(
     () => activeGames.filter((g) => g.isMyTurn).length,
@@ -194,19 +191,6 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
       {/* Tab 1: Aktif */}
       {activeTab === 'active' && (
         <div className="space-y-3">
-          {activeNotice && (
-            <div className="p-3 rounded-xl bg-amber-400/10 border border-amber-400/25 flex items-center justify-between gap-2 text-xs text-amber-200">
-              <span>{activeNotice}</span>
-              <button
-                type="button"
-                onClick={() => setActiveNotice(null)}
-                className="text-amber-300 hover:text-white shrink-0 cursor-pointer"
-              >
-                Kapat
-              </button>
-            </div>
-          )}
-
           {activeGames.length === 0 ? (
             <div className="p-8 rounded-2xl bg-[#1C2129] border border-white/8 text-center space-y-3">
               <div className="w-12 h-12 rounded-xl bg-[#12151A] border border-white/8 flex items-center justify-center mx-auto">
@@ -238,15 +222,6 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
                     item.source === 'online' &&
                     item.onlineGame?.status === 'waiting' &&
                     item.onlineGame.hostUid === currentUid;
-                  const canCloseOnline =
-                    item.source === 'online' &&
-                    item.onlineGame?.status === 'playing' &&
-                    Boolean(item.canCloseNeutrally);
-                  const canHideOnline =
-                    item.source === 'online' &&
-                    item.onlineGame?.status === 'playing' &&
-                    !item.canCloseNeutrally &&
-                    !item.canClaimTimeoutWin;
 
                   return (
                     <div
@@ -340,40 +315,6 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
                               <Trash2 className="w-4 h-4" />
                             </button>
                           )}
-
-                          {canCloseOnline && item.onlineGame && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onCloseAbandonedOnlineGame(item.onlineGame!.id);
-                                setActiveNotice(
-                                  'Yarım kalan maç puan/istatistik kaybı olmadan kapatıldı.',
-                                );
-                              }}
-                              aria-label="Yarım kalan maçı kapat"
-                              title="Yarım kalan maçı kapat"
-                              className="min-w-[40px] min-h-[40px] sm:min-w-[42px] sm:min-h-[42px] flex items-center justify-center rounded-lg text-gray-400 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          )}
-
-                          {canHideOnline && item.onlineGame && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onDismissOnlineGame(item.onlineGame!.id, item.updatedAtMs);
-                                setActiveNotice(
-                                  'Maç aktif listeden gizlendi. Rakip hamle yaparsa yeniden görünür.',
-                                );
-                              }}
-                              aria-label="Aktif listeden gizle"
-                              title="Aktif listeden gizle"
-                              className="min-w-[40px] min-h-[40px] sm:min-w-[42px] sm:min-h-[42px] flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-200 hover:bg-white/8 transition-colors cursor-pointer"
-                            >
-                              <EyeOff className="w-4 h-4" />
-                            </button>
-                          )}
                         </div>
                       </div>
                     </div>
@@ -383,8 +324,12 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
 
               {activeGames.some((g) => g.source === 'online') && (
                 <p className="text-[11px] text-gray-400 leading-relaxed px-1">
-                  Yarım kalan online maçlar 7 gün hareketsizlikten sonra otomatik kapanır; 24 saat
-                  yanıt gelmeyen veya henüz hamle yapılmamış maçları doğrudan kapatabilirsiniz.
+                  {autoCloseHours === 168
+                    ? '1 hafta'
+                    : autoCloseHours === 120
+                      ? '5 gün'
+                      : `${autoCloseHours} saat`}{' '}
+                  boyunca hamle yapılmayan online maçlar otomatik olarak kapanır.
                 </p>
               )}
             </>

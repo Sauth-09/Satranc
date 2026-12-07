@@ -445,6 +445,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
               </div>
             )}
+            <div className="pt-2 border-t border-white/6">
+              <label className="block text-sm font-medium text-gray-100 mb-1">
+                Online Maç Otomatik Kapanma Süresi
+              </label>
+              <p className="text-xs text-gray-400 mb-2">
+                İki taraftan biri hamle yapmadığında aktif maç bu süre sonunda otomatik kapanır
+              </p>
+              <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#12151A] rounded-lg border border-white/6">
+                {[
+                  { value: 72, label: '72 Saat' },
+                  { value: 120, label: '5 Gün' },
+                  { value: 168, label: '1 Hafta' },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => update('onlineAutoCloseHours', opt.value)}
+                    className={`min-h-[40px] py-1.5 px-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                      (settings.onlineAutoCloseHours ?? 72) === opt.value
+                        ? 'bg-[#262C36] text-white shadow-sm'
+                        : 'text-gray-400 hover:text-gray-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <PWAInstallButton />
           </section>
 

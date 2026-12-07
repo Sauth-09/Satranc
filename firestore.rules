@@ -535,17 +535,7 @@ service cloud.firestore {
                 && (existing().whiteUid == request.auth.uid || existing().blackUid == request.auth.uid)
                 && incoming().winner == ''
                 && incoming().drawOfferBy == ''
-                && (
-                  existing().moves.size() == 0
-                  || (
-                    (
-                      (existing().turn == 'w' && existing().blackUid == request.auth.uid)
-                      || (existing().turn == 'b' && existing().whiteUid == request.auth.uid)
-                    )
-                    && request.time >= existing().lastMoveAt + duration.value(24, 'h')
-                  )
-                  || request.time >= existing().updatedAt + duration.value(168, 'h')
-                )
+                && request.time >= existing().lastMoveAt + duration.value(72, 'h')
               )
             )
             && incoming().status == 'finished'

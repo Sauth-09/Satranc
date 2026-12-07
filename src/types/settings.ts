@@ -16,6 +16,7 @@ export interface AppSettings {
   soundAlerts: boolean;
   showWinChanceInHeader: boolean;
   notificationsEnabled: boolean;
+  onlineAutoCloseHours: number;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -33,6 +34,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   soundAlerts: true,
   showWinChanceInHeader: false,
   notificationsEnabled: true,
+  onlineAutoCloseHours: 72,
 };
 
 const STORAGE_KEY = 'satranc_settings_v1';
@@ -42,7 +44,12 @@ export function loadSettings(): AppSettings {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
-    return { ...DEFAULT_SETTINGS, ...parsed };
+    const merged = { ...DEFAULT_SETTINGS, ...parsed };
+    const rawHours = Number(merged.onlineAutoCloseHours);
+    merged.onlineAutoCloseHours = Number.isFinite(rawHours)
+      ? Math.min(168, Math.max(72, Math.round(rawHours)))
+      : 72;
+    return merged;
   } catch {
     return DEFAULT_SETTINGS;
   }
