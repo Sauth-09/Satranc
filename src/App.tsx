@@ -124,6 +124,15 @@ const PIECE_NAMES_TR: Record<PieceSymbol, string> = {
   k: 'Şah',
 };
 
+const PIECE_ACCUSATIVE_TR: Record<PieceSymbol, string> = {
+  p: "Piyon'u",
+  n: "At'ı",
+  b: "Fil'i",
+  r: "Kale'yi",
+  q: "Vezir'i",
+  k: "Şah'ı",
+};
+
 function parseTimeControl(tc: TimeControlOption): { initialMs: number; incrementMs: number } | null {
   if (tc === 'untimed') return null;
   const [baseSec, incSec] = tc.split('+').map(Number);
@@ -2405,7 +2414,7 @@ export function App() {
                             <p className="text-xs text-gray-400 truncate">
                               {row.move
                                 ? capturedPiece
-                                  ? `${PIECE_NAMES_TR[row.move.piece]} · ${PIECE_NAMES_TR[capturedPiece]} aldı`
+                                  ? `${PIECE_NAMES_TR[row.move.piece]} ${PIECE_ACCUSATIVE_TR[capturedPiece]} aldı`
                                   : PIECE_NAMES_TR[row.move.piece]
                                 : 'Henüz hamle yok'}
                             </p>
