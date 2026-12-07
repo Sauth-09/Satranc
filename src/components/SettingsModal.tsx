@@ -7,10 +7,12 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { InfoTopic } from './InfoModal';
 import {
   getNotificationPermission,
+  isAndroidWebViewEnvironment,
   isNotificationSupported,
   NotificationPermissionState,
   requestNotificationPermission,
   showAppNotification,
+  syncNotificationPermission,
 } from '../utils/notifications';
 
 interface SettingsModalProps {
@@ -69,10 +71,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [testingNotif, setTestingNotif] = useState(false);
 
   useEffect(() => {
-    if (open) {
-      setNotifPermission(getNotificationPermission());
-      setNotifTestStatus(null);
-    }
+    if (!open) return;
+    let active = true;
+    setNotifPermission(getNotificationPermission());
+    setNotifTestStatus(null);
+    void syncNotificationPermission().then((perm) => {
+      if (active) setNotifPermission(perm);
+    });
+    return () => {
+      active = false;
+    };
   }, [open]);
 
   if (!open) return null;
@@ -84,9 +92,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleToggleNotifications = async (nextEnabled: boolean) => {
     update('notificationsEnabled', nextEnabled);
     setNotifTestStatus(null);
-    if (nextEnabled && isNotificationSupported() && getNotificationPermission() === 'default') {
-      const result = await requestNotificationPermission();
-      setNotifPermission(result);
+    if (nextEnabled && isNotificationSupported()) {
+      const current = await syncNotificationPermission();
+      setNotifPermission(current);
+      if (current === 'default') {
+        const result = await requestNotificationPermission();
+        setNotifPermission(result);
+      }
     }
   };
 
@@ -100,7 +112,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setTestingNotif(true);
     setNotifTestStatus(null);
     try {
-      let currentPerm = getNotificationPermission();
+      let currentPerm = await syncNotificationPermission();
+      setNotifPermission(currentPerm);
       if (currentPerm === 'default') {
         currentPerm = await requestNotificationPermission();
         setNotifPermission(currentPerm);
@@ -110,8 +123,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           ok: false,
           message:
             currentPerm === 'denied'
-              ? 'Tarayıcı bildirim izni engellenmiş. Site ayarlarından izin verin.'
-              : 'Bildirim göndermek için izin verilmesi gerekiyor.',
+              ? 'Bildirim izni engellenmiş. Uygulama veya tarayıcı ayarlarından izin verin.'
+              : currentPerm === 'unsupported'
+                ? 'Bu APK veya WebView ortamında bildirim desteği bulunamadı.'
+                : 'Bildirim göndermek için izin verilmesi gerekiyor.',
         });
         return;
       }
@@ -392,60 +407,65 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <h3 className="text-xs font-semibold text-amber-400">
               Cihaz, Bildirimler ve Kurulum
             </h3>
-            {isNotificationSupported() && (
-              <div className="space-y-2.5">
-                <ToggleRow
-                  label="Mobil Bildirimler"
-                  description="Arkadaşlık isteği, maç daveti, davet onayı, mesaj ve hamle sırası bildirimleri"
-                  checked={settings.notificationsEnabled}
-                  onToggle={handleToggleNotifications}
-                />
-                {settings.notificationsEnabled && notifPermission === 'default' && (
+            <div className="space-y-2.5">
+              <ToggleRow
+                label="Mobil Bildirimler"
+                description="Arkadaşlık isteği, maç daveti, davet onayı, mesaj ve hamle sırası bildirimleri"
+                checked={settings.notificationsEnabled}
+                onToggle={handleToggleNotifications}
+              />
+              {notifPermission === 'unsupported' && (
+                <p className="text-xs text-amber-200/90 leading-relaxed bg-amber-500/10 border border-amber-400/25 rounded-lg px-3 py-2.5">
+                  {isAndroidWebViewEnvironment()
+                    ? 'Bu APK / Android WebView sürümünde yerel bildirim eklentisi bulunamadı. APK derlemesinde bildirimlerin çalışması için Capacitor LocalNotifications eklentisi ve Android bildirim izni (POST_NOTIFICATIONS) eklenmelidir.'
+                    : 'Bu tarayıcı veya ortam sistem bildirimlerini desteklemiyor. Bildirimler için güncel Chrome veya masaüstü/mobil tarayıcı kullanabilirsiniz.'}
+                </p>
+              )}
+              {notifPermission !== 'unsupported' && settings.notificationsEnabled && notifPermission === 'default' && (
+                <button
+                  type="button"
+                  onClick={handleRequestPermission}
+                  className="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-[#12151A] hover:bg-[#262C36] border border-amber-400/35 text-xs font-semibold text-amber-300 transition-colors cursor-pointer"
+                >
+                  <Bell className="w-4 h-4 shrink-0" />
+                  <span>Bildirim İzni Ver</span>
+                </button>
+              )}
+              {notifPermission !== 'unsupported' && settings.notificationsEnabled && notifPermission !== 'denied' && (
+                <div className="space-y-2">
                   <button
                     type="button"
-                    onClick={handleRequestPermission}
-                    className="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-[#12151A] hover:bg-[#262C36] border border-amber-400/35 text-xs font-semibold text-amber-300 transition-colors cursor-pointer"
+                    disabled={testingNotif}
+                    onClick={() => void handleSendTestNotification()}
+                    className="w-full min-h-[40px] flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-[#12151A] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-200 disabled:opacity-50 transition-colors cursor-pointer"
                   >
-                    <Bell className="w-4 h-4 shrink-0" />
-                    <span>Bildirim İzni Ver</span>
+                    <Bell className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span>{testingNotif ? 'Gönderiliyor...' : 'Test Bildirimi Gönder'}</span>
                   </button>
-                )}
-                {settings.notificationsEnabled && notifPermission !== 'denied' && (
-                  <div className="space-y-2">
-                    <button
-                      type="button"
-                      disabled={testingNotif}
-                      onClick={() => void handleSendTestNotification()}
-                      className="w-full min-h-[40px] flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-[#12151A] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-200 disabled:opacity-50 transition-colors cursor-pointer"
+                  {notifTestStatus && (
+                    <p
+                      className={`text-xs rounded-lg px-3 py-2 border ${
+                        notifTestStatus.ok
+                          ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25'
+                          : 'text-rose-300 bg-rose-500/10 border-rose-500/25'
+                      }`}
                     >
-                      <Bell className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                      <span>{testingNotif ? 'Gönderiliyor...' : 'Test Bildirimi Gönder'}</span>
-                    </button>
-                    {notifTestStatus && (
-                      <p
-                        className={`text-xs rounded-lg px-3 py-2 border ${
-                          notifTestStatus.ok
-                            ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25'
-                            : 'text-rose-300 bg-rose-500/10 border-rose-500/25'
-                        }`}
-                      >
-                        {notifTestStatus.message}
-                      </p>
-                    )}
-                    <p className="text-[11px] text-gray-400 leading-relaxed">
-                      Not: Tarayıcı tabanlı uygulamalarda Android pil tasarrufu nedeniyle uygulama
-                      arka planda uzun süre beklediğinde bağlantı uyutulabilir.
+                      {notifTestStatus.message}
                     </p>
-                  </div>
-                )}
-                {notifPermission === 'denied' && (
-                  <p className="text-xs text-rose-300/90 leading-relaxed bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2">
-                    Tarayıcıda bildirim izni engellenmiş görünüyor. Bildirim almak için tarayıcı
-                    site ayarlarından bildirimlere izin verebilirsiniz.
+                  )}
+                  <p className="text-[11px] text-gray-400 leading-relaxed">
+                    Not: Android pil tasarrufu nedeniyle uygulama arka planda uzun süre
+                    beklediğinde bağlantı uyutulabilir.
                   </p>
-                )}
-              </div>
-            )}
+                </div>
+              )}
+              {notifPermission === 'denied' && (
+                <p className="text-xs text-rose-300/90 leading-relaxed bg-rose-500/10 border border-rose-500/20 rounded-lg px-3 py-2">
+                  Bildirim izni engellenmiş görünüyor. Bildirim almak için cihazınızın uygulama
+                  ayarlarından veya tarayıcı site ayarlarından bildirimlere izin verebilirsiniz.
+                </p>
+              )}
+            </div>
             <div className="pt-2 border-t border-white/6">
               <label className="block text-sm font-medium text-gray-100 mb-1">
                 Online Maç Otomatik Kapanma Süresi
