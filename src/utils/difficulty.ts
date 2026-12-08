@@ -1,12 +1,12 @@
 export const DIFFICULTY_PRESETS = [
-  { value: 1100, label: 'Kolay' },
+  { value: 850, label: 'Kolay' },
   { value: 1500, label: 'Orta' },
   { value: 1900, label: 'Zor' },
   { value: 2200, label: 'Usta' },
 ] as const;
 
 export function getDifficultyLabel(elo: number): string {
-  if (elo < 900) return 'Çok Kolay';
+  if (elo < 700) return 'Çok Kolay';
   if (elo <= 1250) return 'Kolay';
   if (elo <= 1650) return 'Orta';
   if (elo <= 2050) return 'Zor';

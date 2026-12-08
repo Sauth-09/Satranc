@@ -180,17 +180,17 @@ export function selectBotMove(fen: string, difficulty: BotDifficulty): Move | nu
   if (moves.length === 0) return null;
 
   if (difficulty === 'easy') {
-    // 45% chance of picking among top 4 moves, otherwise depth-1 greedy
+    // 60% chance of picking among top 4 moves with mild evaluation noise
     const scored = moves.map((move) => {
       chess.move(move);
-      const score = evaluateBoard(chess) + (Math.random() * 60 - 30);
+      const score = evaluateBoard(chess) + (Math.random() * 110 - 55);
       chess.undo();
       return { move, score };
     });
     const isWhite = chess.turn() === 'w';
     scored.sort((a, b) => (isWhite ? b.score - a.score : a.score - b.score));
-    const poolSize = Math.min(3, scored.length);
-    const idx = Math.random() < 0.45 ? Math.floor(Math.random() * poolSize) : 0;
+    const poolSize = Math.min(4, scored.length);
+    const idx = Math.random() < 0.6 ? Math.floor(Math.random() * poolSize) : 0;
     return scored[idx].move;
   }
 

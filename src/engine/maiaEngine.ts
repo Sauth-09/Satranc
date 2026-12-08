@@ -143,6 +143,8 @@ class MaiaEngineManager {
     topK?: number;
   }): Promise<MaiaMovePrediction | null> {
     const { fen, priorMoves, elo, temperature = 0.15, topK = 5 } = params;
+    const effectiveTemperature =
+      elo <= 1000 && temperature > 0 ? Math.max(temperature, 0.75) : temperature;
     const ready = await this.ensureLoaded();
 
     if (ready && this.instance) {
@@ -153,7 +155,7 @@ class MaiaEngineManager {
           priorMoves: priorMoves.length > 0 ? priorMoves : undefined,
           selfElo: elo,
           oppoElo: elo,
-          temperature,
+          temperature: effectiveTemperature,
           topK,
         });
       } catch (err) {
@@ -163,7 +165,7 @@ class MaiaEngineManager {
               fen,
               selfElo: elo,
               oppoElo: elo,
-              temperature,
+              temperature: effectiveTemperature,
               topK,
             });
           } catch (retryErr) {
