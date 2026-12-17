@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="public/icon.svg" alt="Satranç Logo" width="84" height="84" />
+  <img src="public/pwa-512x512.png" alt="Satranç Logo" width="84" height="84" />
   <h1>Satranç</h1>
   <p>
     <strong>Sade, modern, yapay zekâ ve gerçek zamanlı online destekli PWA satranç uygulaması</strong>
