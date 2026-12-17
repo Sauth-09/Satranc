@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, RotateCcw, BookOpen, Hash, Scale, Bell } from 'lucide-react';
+import { X, RotateCcw, BookOpen, Hash, Scale, Shield, Bell } from 'lucide-react';
 import { AppSettings, DEFAULT_SETTINGS } from '../types/settings';
 import { BOARD_THEME_OPTIONS, BOARD_THEMES } from './ChessBoard';
 import { ChessPiece, PIECE_SET_OPTIONS } from './ChessPiece';
@@ -502,7 +502,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Bilgi ve Kurallar */}
           <section className="space-y-3">
             <h3 className="text-xs font-semibold text-amber-400">Bilgi ve Kurallar</h3>
-            <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
                 onClick={() => onOpenInfo('rules')}
@@ -518,6 +518,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               >
                 <Hash className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 <span>Notasyon</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenInfo('privacy')}
+                className="min-h-[44px] flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#12151A] hover:bg-[#262C36] border border-white/10 text-xs font-medium text-gray-200 transition-colors cursor-pointer"
+              >
+                <Shield className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span>Gizlilik</span>
               </button>
               <button
                 type="button"

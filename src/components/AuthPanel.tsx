@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Mail, ShieldCheck, UserRound, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { isAndroidWebViewEnvironment } from '../utils/notifications';
+import { isAndroidWebViewEnvironment, isCapacitorNativeApp } from '../utils/notifications';
 
 type AuthTab = 'guest' | 'email' | 'google';
 type EmailMode = 'login' | 'register' | 'reset';
@@ -32,6 +32,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
     clearAuthError,
   } = useAuth();
 
+  const hideGoogleTab = isCapacitorNativeApp();
   const [tab, setTab] = useState<AuthTab>('guest');
   const [emailMode, setEmailMode] = useState<EmailMode>('login');
   const [guestNickname, setGuestNickname] = useState(
@@ -139,11 +140,11 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
         </div>
       )}
 
-      {/* 3-option Auth Method Switcher */}
+      {/* Auth Method Switcher (Google tab hidden inside native Capacitor APK where WebView popups are blocked) */}
       <div
         role="tablist"
         aria-label="Giriş yöntemleri"
-        className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#12151A] border border-white/8"
+        className={`grid ${hideGoogleTab ? 'grid-cols-2' : 'grid-cols-3'} gap-1 p-1 rounded-xl bg-[#12151A] border border-white/8`}
       >
         <button
           type="button"
@@ -175,20 +176,22 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
           <span>E-posta</span>
         </button>
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'google'}
-          onClick={() => switchTab('google')}
-          className={`min-h-[42px] px-2 py-1.5 inline-flex items-center justify-center gap-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
-            tab === 'google'
-              ? 'bg-[#262C36] text-amber-300 shadow-sm'
-              : 'text-gray-400 hover:text-gray-200'
-          }`}
-        >
-          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-          <span>Google</span>
-        </button>
+        {!hideGoogleTab && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'google'}
+            onClick={() => switchTab('google')}
+            className={`min-h-[42px] px-2 py-1.5 inline-flex items-center justify-center gap-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+              tab === 'google'
+                ? 'bg-[#262C36] text-amber-300 shadow-sm'
+                : 'text-gray-400 hover:text-gray-200'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>Google</span>
+          </button>
+        )}
       </div>
 
       {activeError && (
@@ -408,7 +411,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
       )}
 
       {/* Tab 3: Google with clear privacy explanation */}
-      {tab === 'google' && (
+      {!hideGoogleTab && tab === 'google' && (
         <div className="p-3.5 sm:p-4 rounded-xl bg-[#12151A] border border-white/8 space-y-3">
           <div className="space-y-1.5">
             <p className="text-xs font-semibold text-gray-100 flex items-center gap-1.5">

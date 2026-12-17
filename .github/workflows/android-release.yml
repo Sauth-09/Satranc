@@ -1,0 +1,132 @@
+name: Android Play Store Release (AAB)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Sürüm adı (boş bırakılırsa package.json sürümü kullanılır, örn. 1.0.0)"
+        required: false
+        default: ""
+      version_code:
+        description: "Google Play versionCode tam sayısı (boş bırakılırsa run_number kullanılır)"
+        required: false
+        default: ""
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: "android-release-aab"
+  cancel-in-progress: false
+
+jobs:
+  build-aab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Java (JDK 21) kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Bağımlılıkları kur
+        run: npm install
+
+      - name: Web uygulamasını derle
+        env:
+          VITE_BASE_PATH: /
+        run: npm run build
+
+      - name: Android projesini oluştur ve senkronize et
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Uygulama ikonu ve açılış ekranını oluştur
+        run: |
+          mkdir -p assets
+          cp public/pwa-512x512.png assets/logo.png
+          npx capacitor-assets generate --android \
+            --iconBackgroundColor '#12151A' \
+            --iconBackgroundColorDark '#12151A' \
+            --splashBackgroundColor '#12151A' \
+            --splashBackgroundColorDark '#12151A'
+          rm -rf assets
+
+      - name: Sürüm numarası ve API 35+ (Google Play) uyumluluğunu uygula
+        env:
+          INPUT_VERSION_NAME: ${{ github.event.inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ github.event.inputs.version_code }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const versionName = (process.env.INPUT_VERSION_NAME || "").trim() || pkg.version || "1.0.0";
+            const rawCode = (process.env.INPUT_VERSION_CODE || "").trim();
+            const parsedCode = rawCode ? parseInt(rawCode, 10) : parseInt(process.env.RUN_NUMBER || "1", 10);
+            const versionCode = Number.isFinite(parsedCode) && parsedCode > 0 ? parsedCode : 1;
+
+            const appGradlePath = "android/app/build.gradle";
+            let appGradle = fs.readFileSync(appGradlePath, "utf8");
+            appGradle = appGradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
+            appGradle = appGradle.replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+            fs.writeFileSync(appGradlePath, appGradle);
+
+            const varsPath = "android/variables.gradle";
+            if (fs.existsSync(varsPath)) {
+              let vars = fs.readFileSync(varsPath, "utf8");
+              vars = vars.replace(/compileSdkVersion\s*=\s*(\d+)/, (_, n) => `compileSdkVersion = ${Math.max(35, Number(n))}`);
+              vars = vars.replace(/targetSdkVersion\s*=\s*(\d+)/, (_, n) => `targetSdkVersion = ${Math.max(35, Number(n))}`);
+              fs.writeFileSync(varsPath, vars);
+            }
+
+            console.log(`Configured Android release: versionName=${versionName}, versionCode=${versionCode}`);
+          '
+
+      - name: İmzalı veya imzasız Play Store AAB paketini derle
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x android/gradlew
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "Play Store release keystore bulundu; imzalı AAB üretiliyor..."
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/release-keystore.jks
+            (
+              cd android
+              ./gradlew bundleRelease \
+                -Pandroid.injected.signing.store.file="$(pwd)/app/release-keystore.jks" \
+                -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+                -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+                -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            )
+            rm -f android/app/release-keystore.jks
+            echo "BUNDLE_SIGNED=true" >> "$GITHUB_ENV"
+          else
+            echo "::notice::Keystore GitHub Secrets henüz tanımlanmadığı için imzasız doğrulama AAB paketi derleniyor. Play Console hesabı açtığınızda ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS ve ANDROID_KEY_PASSWORD gizli anahtarlarını ekleyin."
+            (
+              cd android
+              ./gradlew bundleRelease
+            )
+            echo "BUNDLE_SIGNED=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: AAB paketini yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BUNDLE_SIGNED == 'true' && 'satranc-playstore-signed-aab' || 'satranc-release-unsigned-aab' }}
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30

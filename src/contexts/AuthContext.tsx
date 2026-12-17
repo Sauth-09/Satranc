@@ -9,10 +9,13 @@ import React, {
 } from 'react';
 import {
   createUserWithEmailAndPassword,
+  deleteUser,
   EmailAuthProvider,
   linkWithCredential,
   linkWithPopup,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInAnonymously,
@@ -25,6 +28,7 @@ import {
 import { collection, doc, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { auth, db, googleProvider, OperationType, reportFirestoreError } from '../firebase';
 import {
+  deleteUserAccountData,
   ensureUserProfile,
   sanitizeDisplayName,
   sanitizePhotoUrl,
@@ -139,6 +143,7 @@ interface AuthContextValue {
   linkGuestWithGoogle: () => Promise<boolean>;
   signInWithGoogle: () => Promise<boolean>;
   signOutUser: () => Promise<void>;
+  deleteAccount: (currentPassword?: string) => Promise<boolean>;
   updateDisplayName: (nextName: string) => Promise<string>;
   clearAuthError: () => void;
 }
@@ -773,6 +778,59 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await signOut(auth);
   }, [profile]);
 
+  const deleteAccount = useCallback(
+    async (currentPassword?: string): Promise<boolean> => {
+      const current = auth.currentUser;
+      if (!current) return false;
+
+      setSigningIn(true);
+      setAuthError(null);
+
+      try {
+        const providerKind = resolveProviderKind(current);
+
+        // Re-authenticate BEFORE deleting Firestore records so a failed credential check never orphans data
+        if (providerKind === 'password') {
+          if (!current.email || !currentPassword) {
+            setAuthError('Hesabınızı silmek için mevcut şifrenizi girin.');
+            return false;
+          }
+          const credential = EmailAuthProvider.credential(current.email, currentPassword);
+          await reauthenticateWithCredential(current, credential);
+        } else if (providerKind === 'google') {
+          await reauthenticateWithPopup(current, googleProvider);
+        }
+
+        if (profile && lastPresenceRef.current !== false) {
+          lastPresenceRef.current = false;
+          await syncPresenceTransition(profile, false).catch(() => {});
+        }
+
+        await deleteUserAccountData(current.uid, profile?.friendCode);
+        await deleteUser(current);
+
+        setCachedProfile(null);
+        saveCachedAuthProfile(null);
+        setAuthHint('signed_out');
+        saveAuthHint('signed_out');
+        setProfile(null);
+        setUser(null);
+        return true;
+      } catch (error: unknown) {
+        setAuthError(
+          mapFirebaseAuthError(
+            error,
+            'Hesap silinemedi. Lütfen yeniden giriş yapıp tekrar deneyin.',
+          ),
+        );
+        return false;
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [profile],
+  );
+
   const updateDisplayName = useCallback(
     async (nextName: string): Promise<string> => {
       if (!profile) {
@@ -876,6 +934,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       linkGuestWithGoogle,
       signInWithGoogle,
       signOutUser,
+      deleteAccount,
       updateDisplayName,
       clearAuthError: () => setAuthError(null),
     }),
@@ -885,6 +944,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       authProviderType,
       authReady,
       cachedProfile,
+      deleteAccount,
       friendProfiles,
       friends,
       incomingInvites,

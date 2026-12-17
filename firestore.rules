@@ -199,6 +199,24 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAbuseReport(data) {
+      return data.keys().hasAll([
+          'reporterUid', 'reportedUid', 'gameId', 'reason', 'messageExcerpt', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'reporterUid', 'reportedUid', 'gameId', 'reason', 'messageExcerpt', 'createdAt'
+        ])
+        && isValidId(data.reporterUid)
+        && data.reporterUid == request.auth.uid
+        && isValidId(data.reportedUid)
+        && data.reportedUid != request.auth.uid
+        && isValidId(data.gameId)
+        && data.reason is string
+        && data.reason in ['harassment', 'spam', 'inappropriate_name', 'other']
+        && data.messageExcerpt is string && data.messageExcerpt.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
     // 1. Private User Profile (PII isolated to owner only)
     match /users/{uid} {
       allow get: if isValidId(uid) && isOwner(uid);
@@ -219,7 +237,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (!('statsCounted' in existing()) || !existing().statsCounted || incoming().statsCounted == true)
         && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'statsCounted', 'updatedAt']);
-      allow delete: if false;
+      allow delete: if isValidId(uid) && isSignedIn() && isOwner(uid);
 
       // 1a. Accepted Friends Subcollection (Master Gate + Atomicity via getAfter)
       match /friends/{friendUid} {
@@ -295,7 +313,7 @@ service cloud.firestore {
         && incoming().lastSeenAt == request.time
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'isOnline', 'lastSeenAt', 'updatedAt']);
-      allow delete: if false;
+      allow delete: if isValidId(uid) && isSignedIn() && isOwner(uid);
     }
 
     // 3. Direct 6-Character Friend Code Lookup (No list queries)
@@ -315,7 +333,7 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName']);
-      allow delete: if false;
+      allow delete: if isValidFriendCode(code) && isSignedIn() && existing().uid == request.auth.uid;
     }
 
     // 4. Friend Requests
@@ -671,6 +689,30 @@ service cloud.firestore {
             && incoming().totalGames <= existing().totalGames + 1
           )
         );
+      allow delete: if false;
+    }
+
+    // 8. UGC Abuse Reports (Create-only by match participants; inspectable by admins only)
+    match /abuseReports/{reportId} {
+      allow get: if isValidId(reportId) && isStatsAdmin();
+      allow list: if false;
+      allow create: if isValidId(reportId)
+        && isSignedIn()
+        && isValidAbuseReport(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/games/$(incoming().gameId))
+        && (
+          (
+            get(/databases/$(database)/documents/games/$(incoming().gameId)).data.whiteUid == request.auth.uid
+            && get(/databases/$(database)/documents/games/$(incoming().gameId)).data.blackUid == incoming().reportedUid
+          )
+          ||
+          (
+            get(/databases/$(database)/documents/games/$(incoming().gameId)).data.blackUid == request.auth.uid
+            && get(/databases/$(database)/documents/games/$(incoming().gameId)).data.whiteUid == incoming().reportedUid
+          )
+        );
+      allow update: if false;
       allow delete: if false;
     }
   }

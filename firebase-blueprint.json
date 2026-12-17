@@ -483,6 +483,45 @@
         }
       },
       "required": ["registeredUsers", "guestUsers", "onlineUsers", "totalGames", "updatedAt"]
+    },
+    "AbuseReport": {
+      "title": "AbuseReport",
+      "description": "User-submitted report for abusive or inappropriate in-match chat behavior.",
+      "type": "object",
+      "properties": {
+        "reporterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportedUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gameId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["harassment", "spam", "inappropriate_name", "other"]
+        },
+        "messageExcerpt": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["reporterUid", "reportedUid", "gameId", "reason", "messageExcerpt", "createdAt"]
     }
   },
   "firestore": {
@@ -521,6 +560,10 @@
     "/appStats/{statsId}": {
       "schema": { "$ref": "#/entities/AppStats" },
       "description": "Singleton global statistics counter document (statsId == 'global')."
+    },
+    "/abuseReports/{reportId}": {
+      "schema": { "$ref": "#/entities/AbuseReport" },
+      "description": "Write-only user-submitted chat abuse reports scoped to real match participants."
     }
   }
 }

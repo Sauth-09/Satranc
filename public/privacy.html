@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gizlilik Politikası — Satranç</title>
+    <meta
+      name="description"
+      content="Satranç (com.sauth.satranc) uygulaması Gizlilik Politikası ve veri güvenliği bilgilendirmesi."
+    />
+    <meta name="theme-color" content="#12151A" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+        background: #12151a;
+        color: #e5e7eb;
+        line-height: 1.65;
+        padding: 24px 16px 56px;
+      }
+      .container {
+        max-width: 780px;
+        margin: 0 auto;
+        background: #1c2129;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 16px;
+        padding: 28px 24px;
+      }
+      @media (min-width: 640px) {
+        .container {
+          padding: 36px 40px;
+        }
+      }
+      header {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        padding-bottom: 20px;
+        margin-bottom: 24px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 1.75rem;
+        color: #f9fafb;
+      }
+      .meta {
+        font-size: 0.875rem;
+        color: #9ca3af;
+        margin: 0;
+      }
+      h2 {
+        font-size: 1.125rem;
+        color: #fbbf24;
+        margin: 28px 0 10px;
+      }
+      p,
+      li {
+        font-size: 0.95rem;
+        color: #d1d5db;
+      }
+      ul {
+        padding-left: 20px;
+        margin: 8px 0 14px;
+      }
+      li {
+        margin-bottom: 6px;
+      }
+      a {
+        color: #fbbf24;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      .box {
+        background: #12151a;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        padding: 16px 18px;
+        margin: 16px 0;
+      }
+      footer {
+        margin-top: 32px;
+        padding-top: 18px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        justify-content: space-between;
+        font-size: 0.85rem;
+        color: #9ca3af;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="container">
+      <header>
+        <h1>Satranç — Gizlilik Politikası</h1>
+        <p class="meta">
+          Uygulama Kimliği: <strong>com.sauth.satranc</strong> · Geliştirici:
+          <strong>S.ERKUT</strong> · Son Güncelleme: 17 Aralık 2026
+        </p>
+      </header>
+
+      <p>
+        Bu Gizlilik Politikası, <strong>Satranç</strong> mobil uygulamasını (Android) ve web/PWA
+        sürümünü kullanırken hangi verilerin işlendiğini, nasıl korunduğunu ve kullanıcı haklarınızı
+        açıklar.
+      </p>
+
+      <h2>1. Toplanan Veriler ve Kullanım Amaçları</h2>
+      <p>
+        Uygulamayı bilgisayara karşı (Maia-3 yapay zekâ) veya aynı ekranda 2 kişilik oynarken
+        herhangi bir hesap oluşturmanız gerekmez; bu modlardaki oyunlar yalnızca cihazınızda yerel
+        olarak saklanır. Online çok oyunculu özellikleri kullanmayı seçerseniz yalnızca aşağıdaki
+        asgari veriler işlenir:
+      </p>
+      <ul>
+        <li>
+          <strong>Hesap ve Kimlik Bilgileri:</strong> E-posta ile kayıt olursanız e-posta adresiniz;
+          Google ile giriş yaparsanız (web/PWA) görünen adınız, profil fotoğrafı bağlantınız ve
+          e-posta adresiniz; misafir girişi yaparsanız yalnızca seçtiğiniz takma ad ve anonim
+          kullanıcı kimliğiniz (UID).
+        </li>
+        <li>
+          <strong>Arkadaşlık ve Oyun Verileri:</strong> 6 haneli arkadaş kodunuz, arkadaş listeniz,
+          maç davetleriniz, online satranç hamle geçmişiniz, saat bilgileri ve çevrimiçi durumunuz.
+        </li>
+        <li>
+          <strong>Maç İçi Sohbet ve Güvenlik Bildirimleri:</strong> Online maç sırasında gönderdiğiniz
+          kısa sohbet mesajları ve bir oyuncuyu şikayet ettiğinizde moderasyon amacıyla kaydedilen
+          bildirim kayıtları.
+        </li>
+        <li>
+          <strong>Yerel Tercihler:</strong> Tahta teması, ses ayarları, susturulan oyuncular ve
+          çevrimdışı oyun geçmişi cihazınızın yerel depolama alanında (<code>localStorage</code>)
+          tutulur.
+        </li>
+      </ul>
+
+      <h2>2. Reklam, Takip ve Üçüncü Taraf Paylaşımı</h2>
+      <div class="box">
+        <p style="margin: 0">
+          <strong>Satranç</strong> uygulaması reklam göstermez, reklam kimliği (Advertising ID)
+          toplamaz ve kullanıcı verilerinizi üçüncü taraflara satmaz veya pazarlama amacıyla
+          paylaşmaz.
+        </p>
+      </div>
+      <ul>
+        <li>
+          <strong>Google Firebase (Authentication &amp; Cloud Firestore):</strong> Yalnızca online
+          oturum açma, arkadaş listesi, gerçek zamanlı satranç maçları, sohbet ve kötüye kullanım
+          bildirimlerini barındırmak için kullanılır. Veriler aktarım sırasında HTTPS/TLS ile
+          şifrelenir.
+        </li>
+        <li>
+          <strong>Maia-3 Yapay Zekâ Motoru:</strong> Doğrudan cihazınızda (WebAssembly) çalışır;
+          hamlelerinizi veya tahta konumlarınızı dış bir yapay zekâ sunucusuna göndermez.
+        </li>
+      </ul>
+
+      <h2>3. Bildirim İzni</h2>
+      <p>
+        Android ve web sürümlerinde bildirim izni tamamen isteğe bağlıdır. İzin verdiğinizde yalnızca
+        sıra size geldiğinde, yeni arkadaşlık isteği veya online maç daveti aldığınızda cihaz içi
+        bildirim göstermek için kullanılır.
+      </p>
+
+      <h2>4. Topluluk Güvenliği ve Moderasyon</h2>
+      <p>
+        Online maç içi sohbette her oyuncu, rakibinin mesajlarını tek dokunuşla susturabilir ve
+        uygunsuz davranışları doğrudan sohbet ekranındaki <strong>Bildir</strong> düğmesiyle
+        şikayet edebilir.
+      </p>
+
+      <h2>5. Veri Saklama ve Hesap Silme</h2>
+      <p>
+        Hesabınızı ve ilişkili tüm profil verilerinizi (e-posta kaydı, görünen ad, arkadaş kodu,
+        arkadaş listesi ve bekleyen davetler) istediğiniz zaman uygulama içindeki
+        <strong>Profilim &rarr; Hesabımı Kalıcı Olarak Sil</strong> bölümünden anında silebilirsiniz.
+        Ayrıntılı adımlar ve e-posta ile silme talebi için
+        <a href="./account-deletion.html">Hesap ve Veri Silme Sayfası</a>nı inceleyebilirsiniz.
+      </p>
+
+      <h2>6. Çocukların Gizliliği</h2>
+      <p>
+        Uygulama genel izleyici kitlesine yöneliktir ve 13 yaş altındaki çocuklardan bilerek kişisel
+        veri toplamaz. Bir çocuğa ait hesabın silinmesini talep etmek için aşağıdaki iletişim
+        adresinden bize ulaşabilirsiniz.
+      </p>
+
+      <h2>7. İletişim</h2>
+      <p>
+        Gizlilik politikası veya kişisel verilerinizle ilgili her türlü soru ve talebiniz için
+        <a href="mailto:sadullaherkut@gmail.com">sadullaherkut@gmail.com</a> adresinden bizimle
+        iletişime geçebilirsiniz.
+      </p>
+
+      <footer>
+        <a href="./">&larr; Satranç Uygulamasına Dön</a>
+        <a href="./account-deletion.html">Hesap ve Veri Silme Talebi &rarr;</a>
+      </footer>
+    </main>
+  </body>
+</html>

@@ -1220,3 +1220,126 @@ export async function sendGameMessage(params: {
     handleFirestoreError(error, OperationType.CREATE, `games/${game.id}/messages/${msgRef.id}`);
   }
 }
+
+export type AbuseReportReason = 'harassment' | 'spam' | 'inappropriate_name' | 'other';
+
+export async function submitAbuseReport(params: {
+  game: OnlineGameDoc;
+  reporterUid: string;
+  reportedUid: string;
+  reason: AbuseReportReason;
+  messageExcerpt?: string;
+}): Promise<void> {
+  const { game, reporterUid, reportedUid, reason, messageExcerpt } = params;
+  if (!reporterUid || !reportedUid || reporterUid === reportedUid || !game.id) {
+    throw new Error('Geçersiz bildirim bilgisi.');
+  }
+
+  const excerpt = (messageExcerpt ?? '').trim().slice(0, 120);
+  const reportRef = doc(collection(db, 'abuseReports'));
+  try {
+    await writeBatch(db)
+      .set(reportRef, {
+        reporterUid,
+        reportedUid,
+        gameId: game.id,
+        reason,
+        messageExcerpt: excerpt,
+        createdAt: serverTimestamp(),
+      })
+      .commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `abuseReports/${reportRef.id}`);
+  }
+}
+
+export async function deleteUserAccountData(uid: string, friendCode?: string): Promise<void> {
+  if (!uid) return;
+
+  let resolvedCode = friendCode && /^[A-Z2-9]{6}$/.test(friendCode) ? friendCode : '';
+  if (!resolvedCode) {
+    try {
+      const privSnap = await getDoc(doc(db, 'users', uid));
+      const storedCode = privSnap.exists() ? (privSnap.data()?.friendCode as string | undefined) : '';
+      if (storedCode && /^[A-Z2-9]{6}$/.test(storedCode)) {
+        resolvedCode = storedCode;
+      }
+    } catch {
+      // Proceed with cleanup even if private doc lookup fails
+    }
+  }
+
+  const refsToDelete: ReturnType<typeof doc>[] = [];
+
+  // 1. Accepted friends (both own subcollection and reciprocal friend entry)
+  try {
+    const friendsSnap = await getDocs(query(collection(db, 'users', uid, 'friends'), limit(200)));
+    for (const d of friendsSnap.docs) {
+      refsToDelete.push(d.ref);
+      refsToDelete.push(doc(db, 'users', d.id, 'friends', uid));
+    }
+  } catch {
+    // Best-effort subcollection cleanup
+  }
+
+  // 2. Friend requests (outgoing & incoming)
+  try {
+    const [outReqSnap, inReqSnap] = await Promise.all([
+      getDocs(query(collection(db, 'friendRequests'), where('fromUid', '==', uid), limit(200))),
+      getDocs(query(collection(db, 'friendRequests'), where('toUid', '==', uid), limit(200))),
+    ]);
+    for (const d of outReqSnap.docs) refsToDelete.push(d.ref);
+    for (const d of inReqSnap.docs) refsToDelete.push(d.ref);
+  } catch {
+    // Best-effort request cleanup
+  }
+
+  // 3. Game invites (outgoing & incoming)
+  try {
+    const [outInvSnap, inInvSnap] = await Promise.all([
+      getDocs(query(collection(db, 'gameInvites'), where('fromUid', '==', uid), limit(200))),
+      getDocs(query(collection(db, 'gameInvites'), where('toUid', '==', uid), limit(200))),
+    ]);
+    for (const d of outInvSnap.docs) refsToDelete.push(d.ref);
+    for (const d of inInvSnap.docs) refsToDelete.push(d.ref);
+  } catch {
+    // Best-effort invite cleanup
+  }
+
+  // Commit related records in bounded chunks (Firestore batch max is 500)
+  const seenPaths = new Set<string>();
+  const uniqueRefs = refsToDelete.filter((ref) => {
+    if (seenPaths.has(ref.path)) return false;
+    seenPaths.add(ref.path);
+    return true;
+  });
+
+  const CHUNK_SIZE = 350;
+  for (let i = 0; i < uniqueRefs.length; i += CHUNK_SIZE) {
+    const chunk = uniqueRefs.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const ref of chunk) {
+      batch.delete(ref);
+    }
+    try {
+      await batch.commit();
+    } catch {
+      // Continue deleting primary account documents even if a reciprocal cleanup fails
+    }
+  }
+
+  // 4. Delete friendCode lookup, public profile, and private user record last
+  const finalBatch = writeBatch(db);
+  if (resolvedCode) {
+    finalBatch.delete(doc(db, 'friendCodes', resolvedCode));
+  }
+  finalBatch.delete(doc(db, 'publicProfiles', uid));
+  finalBatch.delete(doc(db, 'users', uid));
+
+  try {
+    await finalBatch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
+  }
+}
+

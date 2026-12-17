@@ -106,9 +106,18 @@ npm run lint
 
 ---
 
-## Dağıtım (GitHub Pages)
+## Dağıtım (GitHub Pages & Android)
 
-Depoda bulunan `.github/workflows/deploy.yml` iş akışı sayesinde `main` dalına yapılan her gönderimde uygulama otomatik olarak `VITE_BASE_PATH=/Satranc/` yapılandırmasıyla derlenir ve **GitHub Pages** üzerine yayınlanır.
+- **Web / PWA:** `.github/workflows/deploy.yml` iş akışı sayesinde `main` dalına yapılan her gönderimde uygulama otomatik olarak `VITE_BASE_PATH=/Satranc/` yapılandırmasıyla derlenir ve **GitHub Pages** üzerine yayınlanır.
+- **Android Debug APK:** `.github/workflows/android-apk.yml` her `main` güncellemesinde test amaçlı Debug APK üretir.
+- **Google Play Store Release (`.aab`):** `.github/workflows/android-release.yml` manuel çalıştırma (`workflow_dispatch`) veya `v*` etiketiyle API 35+ uyumlu Android App Bundle (`.aab`) üretir. Play Console hesabı açtığınızda imzalı `.aab` almak için depo **Settings → Secrets and variables → Actions** altına şu 4 gizli anahtarı eklemeniz yeterlidir:
+  - `ANDROID_KEYSTORE_BASE64` (`.jks` dosyasının base64 çıktısı)
+  - `ANDROID_KEYSTORE_PASSWORD`
+  - `ANDROID_KEY_ALIAS`
+  - `ANDROID_KEY_PASSWORD`
+- **Google Play Politika Sayfaları:**
+  - Gizlilik Politikası: `https://sauth-09.github.io/Satranc/privacy.html`
+  - Hesap ve Veri Silme: `https://sauth-09.github.io/Satranc/account-deletion.html`
 
 ---
 
