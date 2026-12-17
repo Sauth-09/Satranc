@@ -39,7 +39,7 @@
 
 ### Oyun Modları
 - **Bilgisayara Karşı (Maia-3 Yapay Zekâ):** Tarayıcıda doğrudan **ONNX Runtime WebAssembly** üzerinde çalışan **CSSLab Maia-3 (5M)** sinir ağı ile gerçekçi hamleler ve internet bağlantısı olmadığında bile devreye giren yedek Minimax motoru.
-  - **4 Zorluk Seviyesi:** `Kolay (1100)` · `Orta (1500)` · `Zor (1900)` · `Usta (2200)`
+  - **4 Zorluk Seviyesi:** `Kolay (850)` · `Orta (1500)` · `Zor (1900)` · `Usta (2200)`
   - **Oyun Tarzı ve Düşünme Süresi:** En İyi Hamle / Dengeli / Sürprizli tarz seçimi ve Hızlı / Normal / Sakin yanıt süreleri.
 - **Online Çok Oyunculu:**
   - Tek tıkla oda oluşturma ve `?oda=...` bağlantısı ile davet etme.
@@ -70,7 +70,7 @@
 | **Derleme & PWA** | Vite 6, `vite-plugin-pwa` (Workbox) |
 | **Satranç Kuralları** | `chess.js` |
 | **Yapay Zekâ Motoru** | `maia3-js`, `onnxruntime-web` (WASM) |
-| **Online Altyapı** | Firebase Authentication (Google) & Cloud Firestore |
+| **Online Altyapı** | Firebase Authentication (Misafir, E-posta & Google) & Cloud Firestore |
 | **Kod Kalitesi** | ESLint, `@firebase/eslint-plugin-security-rules` |
 
 ---

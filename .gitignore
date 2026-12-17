@@ -6,3 +6,6 @@ android/
 .env.local
 *.local
 .DS_Store
+.aistudio/
+public/assets/aistudio/
+
