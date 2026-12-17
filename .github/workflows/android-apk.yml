@@ -42,6 +42,17 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Uygulama ikonu ve açılış ekranını oluştur
+        run: |
+          mkdir -p assets
+          cp public/pwa-512x512.png assets/logo.png
+          npx capacitor-assets generate --android \
+            --iconBackgroundColor '#12151A' \
+            --iconBackgroundColorDark '#12151A' \
+            --splashBackgroundColor '#12151A' \
+            --splashBackgroundColorDark '#12151A'
+          rm -rf assets
+
       - name: Debug APK derle
         working-directory: android
         run: |
