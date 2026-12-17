@@ -2124,10 +2124,6 @@ export function App() {
               <h1 className="font-display text-xl sm:text-2xl short-landscape:text-lg font-bold tracking-tight text-gray-100">
                 Arkadaşlar
               </h1>
-              <p className="text-xs text-gray-400 mt-0.5">
-                6 haneli arkadaş kodunla arkadaş ekle, gelen davetleri kabul et ve tek dokunuşla
-                maça davet gönder.
-              </p>
             </div>
             <div className="p-4 sm:p-5 rounded-2xl bg-[#1C2129] border border-white/10">
               <Suspense fallback={<div className="py-6 text-center text-xs text-gray-400">Yükleniyor...</div>}>

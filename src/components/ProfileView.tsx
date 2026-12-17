@@ -185,9 +185,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <h1 className="font-display text-xl sm:text-2xl short-landscape:text-lg font-bold tracking-tight text-gray-100">
           Profilim
         </h1>
-        <p className="text-xs text-gray-400 mt-0.5">
-          Görünen adın, arkadaş kodun, hesap bağlantın ve maç istatistiklerin.
-        </p>
       </div>
 
       {/* Account Header Card */}
@@ -468,7 +465,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="pt-4 border-t border-white/8">
             <AuthPanel
               title="Online Oturum Başlat"
-              subtitle="Online maç oynamak ve 6 haneli arkadaş kodu almak için takma adla misafir olabilir, e-posta açabilir veya Google ile devam edebilirsiniz."
+              subtitle=""
               defaultGuestName={guestName}
             />
           </div>

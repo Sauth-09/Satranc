@@ -93,7 +93,7 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
       <div className="py-1">
         <AuthPanel
           title="Arkadaşlık ve Online Oyun İçin Başlayın"
-          subtitle="Bilgi paylaşmadan takma adla misafir olarak, e-posta ile ya da Google hesabınızla hemen 6 haneli arkadaş kodu alabilirsiniz."
+          subtitle=""
           defaultGuestName={guestName}
         />
       </div>
