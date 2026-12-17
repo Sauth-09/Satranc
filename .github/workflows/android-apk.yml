@@ -47,8 +47,8 @@ jobs:
           mkdir -p assets
           cp public/pwa-512x512.png assets/logo.png
           npx capacitor-assets generate --android \
-            --iconBackgroundColor '#1B2532' \
-            --iconBackgroundColorDark '#1B2532' \
+            --iconBackgroundColor '#162336' \
+            --iconBackgroundColorDark '#162336' \
             --splashBackgroundColor '#12151A' \
             --splashBackgroundColorDark '#12151A'
           rm -rf assets
