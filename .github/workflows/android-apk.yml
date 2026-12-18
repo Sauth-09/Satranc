@@ -58,10 +58,12 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
+          mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/satranc.apk
 
       - name: APK dosyasını yükle
         uses: actions/upload-artifact@v4
         with:
-          name: satranc-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: satranc-apk
+          path: android/app/build/outputs/apk/debug/satranc.apk
+          if-no-files-found: error
           retention-days: 30
