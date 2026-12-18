@@ -10,6 +10,33 @@ import { MiniBoard } from './MiniBoard';
 import { TimeControlOption } from './NewGameModal';
 
 type GamesTab = 'active' | 'finished' | 'invites';
+type FinishedOutcome = 'win' | 'loss' | 'draw' | 'neutral';
+
+const FINISHED_OUTCOME_STYLES: Record<
+  FinishedOutcome,
+  { card: string; dot: string; text: string }
+> = {
+  win: {
+    card: 'bg-[#182423] border-emerald-500/30',
+    dot: 'bg-emerald-400',
+    text: 'text-emerald-400',
+  },
+  loss: {
+    card: 'bg-[#251B20] border-rose-500/30',
+    dot: 'bg-rose-400',
+    text: 'text-rose-400',
+  },
+  draw: {
+    card: 'bg-[#242018] border-amber-400/25',
+    dot: 'bg-amber-300',
+    text: 'text-amber-300',
+  },
+  neutral: {
+    card: 'bg-[#1C2129] border-white/8',
+    dot: 'bg-gray-400',
+    text: 'text-gray-300',
+  },
+};
 
 const TIME_LABELS: Record<string, string> = {
   untimed: 'Süresiz',
@@ -70,7 +97,9 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
     type FinishedSummary = {
       key: string;
       title: string;
-      subtitle: string;
+      outcome: FinishedOutcome;
+      outcomeLabel: string;
+      moveCount: number;
       fen: string;
       flipped: boolean;
       updatedAtMs: number;
@@ -82,11 +111,29 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
 
     for (const slot of finishedLocalGames) {
       const diff = getDifficultyLabel(slot.maiaElo);
-      const outcome = slot.result ? `${slot.result.title} · ${slot.result.reason}` : 'Tamamlandı';
+      let outcome: FinishedOutcome = 'neutral';
+      let outcomeLabel = 'Tamamlandı';
+
+      if (slot.result) {
+        if (slot.result.winner === 'draw') {
+          outcome = 'draw';
+          outcomeLabel = 'Berabere';
+        } else if (slot.mode === 'bot') {
+          const didWin = slot.result.winner === slot.humanColor;
+          outcome = didWin ? 'win' : 'loss';
+          outcomeLabel = didWin ? 'Kazandın' : 'Kaybettin';
+        } else {
+          outcome = 'neutral';
+          outcomeLabel = slot.result.winner === 'w' ? 'Beyaz Kazandı' : 'Siyah Kazandı';
+        }
+      }
+
       list.push({
         key: `loc:${slot.id}`,
         title: slot.mode === 'bot' ? `Bilgisayar · ${diff}` : 'Aynı Ekran',
-        subtitle: `${outcome} · ${slot.moves.length} hamle`,
+        outcome,
+        outcomeLabel,
+        moveCount: slot.moves.length,
         fen: slot.fen,
         flipped: slot.mode === 'bot' && slot.humanColor === 'b',
         updatedAtMs: slot.updatedAt || slot.createdAt || 0,
@@ -102,13 +149,17 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
         : game.whiteName || 'Rakip';
       const didWin =
         (amWhite && game.winner === 'w') || (!amWhite && game.winner === 'b');
-      const outcomeText =
+      const outcome: FinishedOutcome =
+        game.winner === 'draw' ? 'draw' : didWin ? 'win' : 'loss';
+      const outcomeLabel =
         game.winner === 'draw' ? 'Berabere' : didWin ? 'Kazandın' : 'Kaybettin';
 
       list.push({
         key: `onl:${game.id}`,
         title: opponentName,
-        subtitle: `${outcomeText}${game.endReason ? ` · ${game.endReason}` : ''}`,
+        outcome,
+        outcomeLabel,
+        moveCount: game.moves?.length ?? 0,
         fen: game.fen,
         flipped: !amWhite,
         updatedAtMs: game.updatedAt?.toMillis() ?? game.createdAt?.toMillis() ?? 0,
@@ -361,43 +412,61 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              {finishedGames.map((item) => (
-                <div
-                  key={item.key}
-                  className="p-3 rounded-xl bg-[#1C2129] border border-white/8 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <MiniBoard fen={item.fen} flipped={item.flipped} className="w-14 h-14" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-gray-100 truncate">{item.title}</p>
-                      <p className="text-xs text-gray-400 truncate">{item.subtitle}</p>
+              {finishedGames.map((item) => {
+                const style = FINISHED_OUTCOME_STYLES[item.outcome];
+                return (
+                  <div
+                    key={item.key}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${style.card}`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <MiniBoard fen={item.fen} flipped={item.flipped} className="w-14 h-14" />
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-1.5 text-xs">
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`}
+                            aria-hidden="true"
+                          />
+                          <span className={`font-semibold ${style.text}`}>
+                            {item.outcomeLabel}
+                          </span>
+                        </div>
+                        <p className="text-sm font-semibold text-gray-100 truncate">
+                          {item.title}
+                        </p>
+                        {item.moveCount > 0 && (
+                          <p className="text-xs font-mono-tabular text-gray-400">
+                            {item.moveCount} hamle
+                          </p>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (item.localSlot) onReviewLocalGame(item.localSlot);
-                        else if (item.onlineGame) onReviewOnlineGame(item.onlineGame);
-                      }}
-                      className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-gray-200 bg-[#262C36] hover:bg-[#303845] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-                    >
-                      İncele
-                    </button>
-                    {item.localSlot && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      {item.localSlot && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteLocalGame(item.localSlot!.id)}
+                          aria-label="Tamamlanan oyunu listeden sil"
+                          className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-gray-400 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => onDeleteLocalGame(item.localSlot!.id)}
-                        aria-label="Tamamlanan oyunu listeden sil"
-                        className="min-w-[38px] min-h-[38px] flex items-center justify-center rounded-lg text-gray-500 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
+                        onClick={() => {
+                          if (item.localSlot) onReviewLocalGame(item.localSlot);
+                          else if (item.onlineGame) onReviewOnlineGame(item.onlineGame);
+                        }}
+                        className="min-h-[38px] px-3.5 py-1.5 text-xs font-medium text-gray-200 bg-white/8 hover:bg-white/14 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        İncele
                       </button>
-                    )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </>
