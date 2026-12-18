@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy, LogOut, Send, Trash2, UserPlus } from 'lucide-react';
+import { ArrowRight, Check, Copy, LogOut, Send, Trash2, UserPlus, Users } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
   acceptFriendRequest,
@@ -10,10 +10,9 @@ import {
   sendFriendRequestByCode,
 } from '../services/onlineService';
 import { FriendEntry } from '../types/online';
-import { AuthPanel } from './AuthPanel';
 
 interface FriendsPanelProps {
-  guestName?: string;
+  onGoToProfile: () => void;
   onInviteFriend: (friend: FriendEntry) => void;
   onJoinedGame: (gameId: string) => void;
   onAfterNavigate?: () => void;
@@ -28,7 +27,7 @@ const TIME_LABELS: Record<string, string> = {
 };
 
 export const FriendsPanel: React.FC<FriendsPanelProps> = ({
-  guestName,
+  onGoToProfile,
   onInviteFriend,
   onJoinedGame,
   onAfterNavigate,
@@ -90,12 +89,21 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
 
   if (!user || !profile) {
     return (
-      <div className="py-1">
-        <AuthPanel
-          title="Arkadaşlık ve Online Oyun İçin Başlayın"
-          subtitle=""
-          defaultGuestName={guestName}
-        />
+      <div className="py-6 sm:py-8 px-2 flex flex-col items-center text-center gap-4">
+        <div className="w-12 h-12 rounded-full bg-[#12151A] border border-white/10 flex items-center justify-center text-amber-300">
+          <Users className="w-5 h-5" />
+        </div>
+        <p className="max-w-sm text-sm text-gray-300 leading-relaxed">
+          Arkadaş eklemek ve arkadaşlarınızla online maç yapmak için giriş yapın.
+        </p>
+        <button
+          type="button"
+          onClick={onGoToProfile}
+          className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors cursor-pointer"
+        >
+          <span>Profilim&apos;e Git ve Giriş Yap</span>
+          <ArrowRight className="w-4 h-4 shrink-0" />
+        </button>
       </div>
     );
   }

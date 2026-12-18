@@ -35,8 +35,13 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
   const hideGoogleTab = isCapacitorNativeApp();
   const [tab, setTab] = useState<AuthTab>('guest');
   const [emailMode, setEmailMode] = useState<EmailMode>('login');
-  const [guestNickname, setGuestNickname] = useState(
-    defaultGuestName && defaultGuestName.trim() ? defaultGuestName.trim() : 'Misafir Oyuncu',
+  const normalizeInitialGuestInput = (name?: string): string => {
+    const clean = name?.trim() ?? '';
+    return clean && clean !== 'Misafir Oyuncu' ? clean : '';
+  };
+
+  const [guestNickname, setGuestNickname] = useState(() =>
+    normalizeInitialGuestInput(defaultGuestName),
   );
   const [registerName, setRegisterName] = useState('');
   const [email, setEmail] = useState('');
@@ -46,8 +51,9 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
   const [resetSent, setResetSent] = useState(false);
 
   useEffect(() => {
-    if (defaultGuestName && defaultGuestName.trim()) {
-      setGuestNickname(defaultGuestName.trim());
+    const normalized = normalizeInitialGuestInput(defaultGuestName);
+    if (normalized) {
+      setGuestNickname(normalized);
     }
   }, [defaultGuestName]);
 
@@ -70,7 +76,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
     clearAuthError();
     const clean = guestNickname.trim();
     if (!clean) {
-      setLocalError('Lütfen devam etmek için bir takma ad yazın.');
+      setLocalError('Lütfen devam etmek için bir oyuncu adı yazın.');
       return;
     }
     const ok = await signInAsGuest(clean);
@@ -96,7 +102,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
     if (emailMode === 'register') {
       const cleanName = registerName.trim();
       if (!cleanName) {
-        setLocalError('Lütfen görünen adınızı yazın.');
+        setLocalError('Lütfen oyuncu adınızı yazın.');
         return;
       }
       if (!cleanEmail) {
@@ -158,7 +164,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
           }`}
         >
           <UserRound className="w-3.5 h-3.5 shrink-0" />
-          <span>Misafir</span>
+          <span>Hızlı Giriş</span>
         </button>
 
         <button
@@ -210,12 +216,12 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
         </div>
       )}
 
-      {/* Tab 1: Anonymous Guest Entry */}
+      {/* Tab 1: Anonymous Quick Entry */}
       {tab === 'guest' && (
         <div className="p-3.5 sm:p-4 rounded-xl bg-[#12151A] border border-white/8 space-y-3">
           <div className="space-y-1.5">
             <label htmlFor="guest-nickname-input" className="block text-xs font-medium text-gray-300">
-              Takma Adınız
+              Oyuncu Adı
             </label>
             <input
               id="guest-nickname-input"
@@ -243,13 +249,12 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
             onClick={() => void handleGuestStart()}
             className="min-h-[46px] w-full px-4 py-2.5 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-55 rounded-lg transition-colors cursor-pointer"
           >
-            {signingIn ? 'Oturum Açılıyor...' : 'Takma Adla Hemen Başla'}
+            {signingIn ? 'Oturum Açılıyor...' : 'Hızlı Başla'}
           </button>
 
           <p className="text-[11px] sm:text-xs text-gray-400 leading-relaxed">
-            E-posta veya şifre gerekmez. Yalnızca bu tarayıcıya bağlı 30 günlük misafir oturumu ve
-            6 haneli arkadaş kodu açılır; isterseniz Profilim ekranından kalıcı hale
-            getirebilirsiniz.
+            30 günlük misafir kullanıcı hesabı oluşturulur. E-posta ve şifre gerektirmez. Dilerseniz
+            sonradan e-postanız ile kalıcı hesaba geçebilirsiniz.
           </p>
         </div>
       )}
@@ -285,7 +290,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
           {emailMode === 'register' && (
             <div className="space-y-1.5">
               <label htmlFor="email-register-name" className="block text-xs font-medium text-gray-300">
-                Görünen Ad
+                Oyuncu Adı
               </label>
               <input
                 id="email-register-name"

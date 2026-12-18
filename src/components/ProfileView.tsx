@@ -10,6 +10,7 @@ import {
   Save,
   ShieldCheck,
   Trash2,
+  UserRound,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { sanitizeDisplayName } from '../services/onlineService';
@@ -94,11 +95,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     e.preventDefault();
     const trimmed = nameInput.trim();
     if (trimmed.length < 1) {
-      setNameFeedback({ type: 'err', text: 'Lütfen en az 1 karakterlik bir görünen ad girin.' });
+      setNameFeedback({ type: 'err', text: 'Lütfen en az 1 karakterlik bir oyuncu adı girin.' });
       return;
     }
     if (trimmed.length > 60) {
-      setNameFeedback({ type: 'err', text: 'Görünen ad en fazla 60 karakter olabilir.' });
+      setNameFeedback({ type: 'err', text: 'Oyuncu adı en fazla 60 karakter olabilir.' });
       return;
     }
 
@@ -107,12 +108,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setSavingName(true);
       try {
         const saved = await updateDisplayName(trimmed);
+        onSaveGuestName(saved);
         setNameInput(saved);
-        setNameFeedback({ type: 'ok', text: 'Görünen adınız güncellendi.' });
+        setNameFeedback({ type: 'ok', text: 'Oyuncu adınız güncellendi.' });
       } catch (err) {
         setNameFeedback({
           type: 'err',
-          text: err instanceof Error ? err.message : 'Görünen ad güncellenemedi.',
+          text: err instanceof Error ? err.message : 'Oyuncu adı güncellenemedi.',
         });
       } finally {
         setSavingName(false);
@@ -120,7 +122,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     } else {
       const saved = onSaveGuestName(trimmed);
       setNameInput(saved);
-      setNameFeedback({ type: 'ok', text: 'Yerel görünen adınız kaydedildi.' });
+      setNameFeedback({ type: 'ok', text: 'Oyuncu adınız kaydedildi.' });
     }
   };
 
@@ -213,11 +215,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
+  const isSignedIn = Boolean(user || (!authReady && cachedProfile));
+
   const accountSubtitle = (() => {
-    if (!user) return 'Çevrimdışı yerel oyuncu (yalnızca bu cihaz)';
-    if (authProviderType === 'anonymous') return 'Misafir Online Hesap · Bu tarayıcıda aktif';
+    if (!isSignedIn) {
+      return 'Şu an çevrimdışısınız. Arkadaş eklemek ve arkadaşlarınızla online maç yapmak için giriş yapın.';
+    }
+    if (authProviderType === 'anonymous') return 'Geçici Online Hesap · Bu cihazda aktif';
     if (authProviderType === 'password') {
-      return user.email
+      return user?.email
         ? `E-posta Hesabı · ${user.email}`
         : 'E-posta Hesabı · Çevrimiçi';
     }
@@ -243,16 +249,24 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 referrerPolicy="no-referrer"
                 className="w-12 h-12 rounded-full object-cover border border-white/15 shrink-0"
               />
-            ) : (
+            ) : isSignedIn ? (
               <div className="w-12 h-12 rounded-full bg-[#262C36] border border-white/10 flex items-center justify-center text-lg font-bold text-amber-300 shrink-0">
                 {currentName.charAt(0).toUpperCase()}
               </div>
+            ) : (
+              <div className="w-12 h-12 rounded-full bg-[#262C36] border border-white/10 flex items-center justify-center text-gray-400 shrink-0">
+                <UserRound className="w-5 h-5" />
+              </div>
             )}
             <div className="min-w-0">
-              <p className="text-base font-semibold text-gray-100 truncate">{currentName}</p>
+              <p className="text-base font-semibold text-gray-100 truncate">
+                {isSignedIn ? currentName : 'Oturum Açılmadı'}
+              </p>
               <p
-                className={`text-xs mt-0.5 truncate ${
-                  user ? (isAnonymousGuest ? 'text-amber-300/90' : 'text-emerald-400') : 'text-gray-400'
+                className={`text-xs mt-0.5 ${
+                  isSignedIn
+                    ? `truncate ${isAnonymousGuest ? 'text-amber-300/90' : 'text-emerald-400'}`
+                    : 'leading-relaxed text-gray-400'
                 }`}
               >
                 {accountSubtitle}
@@ -510,51 +524,49 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {/* Unified Sign-In Panel when Signed Out */}
         {authReady && (!user || !profile) && (
           <div className="pt-4 border-t border-white/8">
-            <AuthPanel
-              title="Online Oturum Başlat"
-              subtitle=""
-              defaultGuestName={guestName}
-            />
+            <AuthPanel title="" subtitle="" defaultGuestName={guestName} />
           </div>
         )}
 
-        {/* Editable Display Name */}
-        <form onSubmit={handleSaveName} className="pt-4 border-t border-white/8 space-y-2.5">
-          <label htmlFor="profile-display-name" className="block text-xs font-medium text-gray-400">
-            Görünen Ad
-          </label>
-          <div className="flex flex-col min-[380px]:flex-row gap-2">
-            <input
-              id="profile-display-name"
-              type="text"
-              maxLength={60}
-              value={nameInput}
-              onChange={(e) => {
-                setNameInput(e.target.value);
-                setNameFeedback(null);
-              }}
-              placeholder="Adınızı yazın"
-              className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-lg bg-[#12151A] border border-white/10 text-sm text-gray-100 placeholder:text-gray-500 focus:outline-none focus:border-amber-400/60"
-            />
-            <button
-              type="submit"
-              disabled={savingName || nameInput.trim().length < 1}
-              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Save className="w-4 h-4" />
-              <span>{savingName ? 'Kaydediliyor...' : 'Kaydet'}</span>
-            </button>
-          </div>
-          {nameFeedback && (
-            <p
-              className={`text-xs ${
-                nameFeedback.type === 'ok' ? 'text-emerald-400' : 'text-red-300'
-              }`}
-            >
-              {nameFeedback.text}
-            </p>
-          )}
-        </form>
+        {/* Editable Player Name (shown only when signed in to avoid duplicating the sign-in input) */}
+        {user && profile && (
+          <form onSubmit={handleSaveName} className="pt-4 border-t border-white/8 space-y-2.5">
+            <label htmlFor="profile-display-name" className="block text-xs font-medium text-gray-400">
+              Oyuncu Adı
+            </label>
+            <div className="flex flex-col min-[380px]:flex-row gap-2">
+              <input
+                id="profile-display-name"
+                type="text"
+                maxLength={60}
+                value={nameInput}
+                onChange={(e) => {
+                  setNameInput(e.target.value);
+                  setNameFeedback(null);
+                }}
+                placeholder="Oyuncu adınızı yazın"
+                className="flex-1 min-w-0 min-h-[44px] px-3.5 rounded-lg bg-[#12151A] border border-white/10 text-sm text-gray-100 placeholder:text-gray-500 focus:outline-none focus:border-amber-400/60"
+              />
+              <button
+                type="submit"
+                disabled={savingName || nameInput.trim().length < 1}
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Save className="w-4 h-4" />
+                <span>{savingName ? 'Kaydediliyor...' : 'Kaydet'}</span>
+              </button>
+            </div>
+            {nameFeedback && (
+              <p
+                className={`text-xs ${
+                  nameFeedback.type === 'ok' ? 'text-emerald-400' : 'text-red-300'
+                }`}
+              >
+                {nameFeedback.text}
+              </p>
+            )}
+          </form>
+        )}
 
         {/* Friend Code Card */}
         {user && profile && (

@@ -2128,7 +2128,7 @@ export function App() {
             <div className="p-4 sm:p-5 rounded-2xl bg-[#1C2129] border border-white/10">
               <Suspense fallback={<div className="py-6 text-center text-xs text-gray-400">Yükleniyor...</div>}>
                 <FriendsPanel
-                  guestName={guestName}
+                  onGoToProfile={() => setScreen('profile')}
                   onInviteFriend={(friend) => {
                     setInviteFriendTarget(friend);
                     setNewGameOpen(true);
