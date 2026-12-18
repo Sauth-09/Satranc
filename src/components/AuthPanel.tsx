@@ -249,7 +249,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
             onClick={() => void handleGuestStart()}
             className="min-h-[46px] w-full px-4 py-2.5 text-sm font-semibold text-[#12151A] bg-amber-400 hover:bg-amber-300 disabled:opacity-55 rounded-lg transition-colors cursor-pointer"
           >
-            {signingIn ? 'Oturum Açılıyor...' : 'Hızlı Başla'}
+            {signingIn ? 'Oturum Açılıyor...' : 'Giriş Yap'}
           </button>
 
           <p className="text-[11px] sm:text-xs text-gray-400 leading-relaxed">
