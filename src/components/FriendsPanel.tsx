@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Check, Copy, Send, Trash2, UserPlus, Users } from 'lucide-react';
+import { ArrowRight, Check, Copy, Info, Send, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
   acceptFriendRequest,
@@ -50,6 +50,7 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [showCodeInfo, setShowCodeInfo] = useState(false);
 
   const handleCopyCode = () => {
     if (!profile?.friendCode || !navigator.clipboard) return;
@@ -159,9 +160,51 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
 
       {/* Add Friend by Short Code */}
       <form onSubmit={handleAddFriend} className="space-y-2.5">
-        <label htmlFor="friend-code-input" className="block text-xs font-medium text-gray-400">
-          Arkadaşının Kodunu Ekle
-        </label>
+        <div className="flex items-center gap-1.5">
+          <label htmlFor="friend-code-input" className="text-xs font-medium text-gray-400">
+            Arkadaşının Kodunu Ekle
+          </label>
+          <button
+            type="button"
+            onClick={() => setShowCodeInfo((prev) => !prev)}
+            aria-label="Arkadaş ekleme sistemi hakkında bilgi"
+            aria-expanded={showCodeInfo}
+            aria-controls="friend-code-info"
+            className={`w-5 h-5 rounded-full inline-flex items-center justify-center transition-colors cursor-pointer ${
+              showCodeInfo
+                ? 'bg-amber-400/20 text-amber-300'
+                : 'text-gray-400 hover:text-amber-300 hover:bg-white/10'
+            }`}
+          >
+            <Info className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        {showCodeInfo && (
+          <div
+            id="friend-code-info"
+            className="p-3 rounded-xl bg-[#12151A] border border-amber-400/25 text-xs text-gray-300 leading-relaxed space-y-1.5"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <p className="font-semibold text-amber-300">Arkadaş Ekleme Nasıl Çalışır?</p>
+              <button
+                type="button"
+                onClick={() => setShowCodeInfo(false)}
+                aria-label="Bilgiyi kapat"
+                className="p-0.5 text-gray-400 hover:text-gray-200 rounded transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <p>
+              Her oyuncunun 6 haneli özel bir <span className="text-gray-100 font-medium">Arkadaş Kodu</span> vardır.
+              Arkadaşının kodunu buraya yazıp <span className="text-gray-100 font-medium">Ekle</span> butonuna basarak
+              istek gönderebilir veya kendi kodunu paylaşıp onun seni eklemesini sağlayabilirsin.
+            </p>
+            <p className="text-gray-400">
+              İstek onaylandığında ikiniz de birbirinizin listesinde görünür ve tek dokunuşla online maç daveti gönderebilirsiniz.
+            </p>
+          </div>
+        )}
         <div className="flex gap-2">
           <input
             id="friend-code-input"
