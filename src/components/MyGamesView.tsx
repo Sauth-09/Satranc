@@ -138,11 +138,16 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
         <h1 className="font-display text-xl sm:text-2xl short-landscape:text-lg font-bold tracking-tight text-gray-100">
           Oyunlarım
         </h1>
-        <p className="text-xs font-mono-tabular text-gray-400 mt-0.5">
-          {activeGames.length} devam eden maç
-          {myTurnCount > 0 ? ` · ${myTurnCount} maçta sıra sende` : ''}
-          {incomingInvites.length > 0 ? ` · ${incomingInvites.length} davet` : ''}
-        </p>
+        {(myTurnCount > 0 || incomingInvites.length > 0) && (
+          <p className="text-xs font-mono-tabular text-gray-400 mt-0.5">
+            {[
+              myTurnCount > 0 ? `${myTurnCount} maçta sıra sende` : null,
+              incomingInvites.length > 0 ? `${incomingInvites.length} davet` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
       </div>
 
       {/* 3 Tabs: Aktif, Biten, Davet */}
