@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Check, Copy, LogOut, Send, Trash2, UserPlus, Users } from 'lucide-react';
+import { ArrowRight, Check, Copy, Send, Trash2, UserPlus, Users } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
   acceptFriendRequest,
@@ -43,7 +43,6 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
     outgoingRequests,
     incomingInvites,
     isFriendOnline,
-    signOutUser,
   } = useAuth();
 
   const [codeInput, setCodeInput] = useState('');
@@ -133,15 +132,6 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
                 <p className="text-xs text-emerald-400">Çevrimiçi</p>
               </div>
             </div>
-
-            <button
-              type="button"
-              onClick={() => void signOutUser()}
-              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-400 hover:text-gray-100 hover:bg-white/5 rounded-lg transition-colors cursor-pointer shrink-0"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Çıkış</span>
-            </button>
           </div>
 
           <div className="pt-2 border-t border-white/8 flex flex-wrap items-center justify-between gap-3">
@@ -170,7 +160,7 @@ export const FriendsPanel: React.FC<FriendsPanelProps> = ({
       {/* Add Friend by Short Code */}
       <form onSubmit={handleAddFriend} className="space-y-2.5">
         <label htmlFor="friend-code-input" className="block text-xs font-medium text-gray-400">
-          Arkadaş Koduyla Ekle
+          Arkadaşının Kodunu Ekle
         </label>
         <div className="flex gap-2">
           <input
