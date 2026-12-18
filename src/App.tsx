@@ -1172,6 +1172,7 @@ export function App() {
         elo: config.maiaElo,
         temperature: settings.temperature,
         topK: 5,
+        purpose: 'play',
       });
 
       if (cancelled) return;
@@ -1334,6 +1335,7 @@ export function App() {
       elo: 2200,
       temperature: 0,
       topK: 5,
+      purpose: 'analysis',
     });
     if (best) {
       setHintMove({ from: best.from, to: best.to });

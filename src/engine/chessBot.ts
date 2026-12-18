@@ -1,6 +1,6 @@
 import { Chess, Move, PieceSymbol } from 'chess.js';
 
-export type BotDifficulty = 'easy' | 'medium' | 'hard';
+export type BotDifficulty = 'easy' | 'medium' | 'hard' | 'master';
 
 const PIECE_VALUES: Record<PieceSymbol, number> = {
   p: 100,
@@ -179,31 +179,51 @@ export function selectBotMove(fen: string, difficulty: BotDifficulty): Move | nu
   const moves = orderMoves(chess.moves({ verbose: true }));
   if (moves.length === 0) return null;
 
+  const isMaximizingWhite = chess.turn() === 'w';
+
   if (difficulty === 'easy') {
-    // 60% chance of picking among top 4 moves with mild evaluation noise
+    // Beginner-friendly: 1-ply eval with wide noise and broader candidate pool
     const scored = moves.map((move) => {
       chess.move(move);
-      const score = evaluateBoard(chess) + (Math.random() * 110 - 55);
+      const score = evaluateBoard(chess) + (Math.random() * 520 - 260);
       chess.undo();
       return { move, score };
     });
-    const isWhite = chess.turn() === 'w';
-    scored.sort((a, b) => (isWhite ? b.score - a.score : a.score - b.score));
-    const poolSize = Math.min(4, scored.length);
-    const idx = Math.random() < 0.6 ? Math.floor(Math.random() * poolSize) : 0;
+    scored.sort((a, b) => (isMaximizingWhite ? b.score - a.score : a.score - b.score));
+    const widePool = Math.min(10, scored.length);
+    const narrowPool = Math.min(5, scored.length);
+    const pool = Math.random() < 0.35 ? widePool : narrowPool;
+    return scored[Math.floor(Math.random() * pool)].move;
+  }
+
+  if (difficulty === 'medium') {
+    // Intermediate: 1-ply eval with moderate noise and occasional suboptimal choice
+    const scored = moves.map((move) => {
+      chess.move(move);
+      const score = evaluateBoard(chess) + (Math.random() * 220 - 110);
+      chess.undo();
+      return { move, score };
+    });
+    scored.sort((a, b) => (isMaximizingWhite ? b.score - a.score : a.score - b.score));
+    const pool = Math.min(4, scored.length);
+    const idx = Math.random() < 0.7 ? Math.floor(Math.random() * pool) : 0;
     return scored[idx].move;
   }
 
-  const depth = difficulty === 'medium' ? 2 : 3;
-  const isMaximizingWhite = chess.turn() === 'w';
+  const depth = difficulty === 'hard' ? 2 : 3;
+  const noiseRange = difficulty === 'hard' ? 40 : 0;
 
   let bestMove = moves[0];
   let bestScore = isMaximizingWhite ? -Infinity : Infinity;
 
   for (const move of moves) {
     chess.move(move);
-    const score = minimax(chess, depth - 1, -Infinity, Infinity, !isMaximizingWhite);
+    const rawScore = minimax(chess, depth - 1, -Infinity, Infinity, !isMaximizingWhite);
     chess.undo();
+    const score =
+      noiseRange > 0 && Math.abs(rawScore) < 50000
+        ? rawScore + (Math.random() * noiseRange - noiseRange / 2)
+        : rawScore;
 
     if (isMaximizingWhite) {
       if (score > bestScore) {

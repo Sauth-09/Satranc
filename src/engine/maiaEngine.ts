@@ -23,9 +23,33 @@ interface MaiaMovePrediction {
 }
 
 function mapEloToFallbackDifficulty(elo: number): BotDifficulty {
-  if (elo <= 1250) return 'easy';
-  if (elo <= 1750) return 'medium';
-  return 'hard';
+  if (elo <= 900) return 'easy';
+  if (elo <= 1550) return 'medium';
+  if (elo <= 2000) return 'hard';
+  return 'master';
+}
+
+function resolveMaiaPlayProfile(
+  elo: number,
+  styleTemperature: number,
+): { modelElo: number; temperature: number } {
+  const styleOffset =
+    styleTemperature <= 0.05 ? -0.12 : styleTemperature <= 0.25 ? 0 : 0.25;
+
+  if (elo <= 900) {
+    // Kolay: lowest Maia-3 bin with wide human sampling so beginners can win reliably
+    return { modelElo: 600, temperature: Math.max(1.85, 2.2 + styleOffset) };
+  }
+  if (elo <= 1550) {
+    // Orta: balanced casual/intermediate human play
+    return { modelElo: 1000, temperature: Math.max(1.0, 1.3 + styleOffset) };
+  }
+  if (elo <= 2000) {
+    // Zor: sharp club-level challenge
+    return { modelElo: Math.max(1750, elo), temperature: Math.max(0.15, 0.4 + styleOffset) };
+  }
+  // Usta: peak accuracy
+  return { modelElo: elo, temperature: Math.max(0, 0.12 + styleOffset) };
 }
 
 function parseUciMove(uci: string): { from: Square; to: Square; promotion?: PieceSymbol } {
@@ -141,10 +165,20 @@ class MaiaEngineManager {
     elo: number;
     temperature?: number;
     topK?: number;
+    purpose?: 'play' | 'analysis';
   }): Promise<MaiaMovePrediction | null> {
-    const { fen, priorMoves, elo, temperature = 0.15, topK = 5 } = params;
-    const effectiveTemperature =
-      elo <= 1000 && temperature > 0 ? Math.max(temperature, 0.75) : temperature;
+    const {
+      fen,
+      priorMoves,
+      elo,
+      temperature = 0.15,
+      topK = 5,
+      purpose = 'play',
+    } = params;
+    const isAnalysis = purpose === 'analysis';
+    const resolved = isAnalysis
+      ? { modelElo: elo, temperature }
+      : resolveMaiaPlayProfile(elo, temperature);
     const ready = await this.ensureLoaded();
 
     if (ready && this.instance) {
@@ -153,9 +187,9 @@ class MaiaEngineManager {
         result = await this.instance.predict({
           fen,
           priorMoves: priorMoves.length > 0 ? priorMoves : undefined,
-          selfElo: elo,
-          oppoElo: elo,
-          temperature: effectiveTemperature,
+          selfElo: resolved.modelElo,
+          oppoElo: resolved.modelElo,
+          temperature: resolved.temperature,
           topK,
         });
       } catch (err) {
@@ -163,9 +197,9 @@ class MaiaEngineManager {
           try {
             result = await this.instance.predict({
               fen,
-              selfElo: elo,
-              oppoElo: elo,
-              temperature: effectiveTemperature,
+              selfElo: resolved.modelElo,
+              oppoElo: resolved.modelElo,
+              temperature: resolved.temperature,
               topK,
             });
           } catch (retryErr) {
@@ -201,10 +235,9 @@ class MaiaEngineManager {
     }
 
     const analysis = analyzePositionFallback(fen, topK);
-    const chosenMove =
-      temperature === 0
-        ? (analysis?.bestMove ?? null)
-        : selectBotMove(fen, mapEloToFallbackDifficulty(elo));
+    const chosenMove = isAnalysis
+      ? (analysis?.bestMove ?? null)
+      : selectBotMove(fen, mapEloToFallbackDifficulty(elo));
     const move = chosenMove ?? analysis?.bestMove ?? null;
     if (!move) return null;
 

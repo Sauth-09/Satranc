@@ -93,6 +93,7 @@ export const DetailedInfoPanel: React.FC<DetailedInfoPanelProps> = ({
         elo: maiaElo,
         temperature: 0,
         topK: 5,
+        purpose: 'analysis',
       });
       if (res && (res.wdl || res.candidates.length > 0)) {
         setManualWdl(res.wdl);

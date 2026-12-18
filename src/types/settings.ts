@@ -20,7 +20,7 @@ export interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  maiaElo: 1500,
+  maiaElo: 1200,
   temperature: 0.15,
   botDelayMs: 350,
   boardTheme: 'walnut',
