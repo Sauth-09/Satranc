@@ -145,7 +145,40 @@ function parseTimeControlMs(tc: TimeControlOption): { initialMs: number; increme
   return { initialMs: baseSec * 1000, incrementMs: incSec * 1000 };
 }
 
-export async function ensureUserProfile(user: User, preferredName?: string): Promise<PublicProfile> {
+const ensureProfileInFlight = new Map<string, Promise<PublicProfile>>();
+
+export async function ensureUserProfile(
+  user: User,
+  preferredName?: string,
+): Promise<PublicProfile> {
+  const uid = user.uid;
+  const inFlight = ensureProfileInFlight.get(uid);
+  if (inFlight) {
+    try {
+      const resolved = await inFlight;
+      const desiredName = preferredName ? sanitizeDisplayName(preferredName, user.email) : null;
+      const needsNameSync = Boolean(desiredName && resolved.displayName !== desiredName);
+      if (!needsNameSync) {
+        return resolved;
+      }
+    } catch {
+      // Previous in-flight attempt failed; fall through to retry cleanly
+    }
+  }
+
+  const run = ensureUserProfileInternal(user, preferredName).finally(() => {
+    if (ensureProfileInFlight.get(uid) === run) {
+      ensureProfileInFlight.delete(uid);
+    }
+  });
+  ensureProfileInFlight.set(uid, run);
+  return run;
+}
+
+async function ensureUserProfileInternal(
+  user: User,
+  preferredName?: string,
+): Promise<PublicProfile> {
   const uid = user.uid;
   const userPath = `users/${uid}`;
   const publicPath = `publicProfiles/${uid}`;
@@ -216,6 +249,7 @@ export async function ensureUserProfile(user: User, preferredName?: string): Pro
   }
 
   let assignedCode = (existingPrivate?.friendCode as string | undefined) || '';
+  let friendCodeDocExists = false;
   if (!assignedCode) {
     for (let attempt = 0; attempt < 10; attempt++) {
       const candidate = generateRandomCode(6);
@@ -231,6 +265,13 @@ export async function ensureUserProfile(user: User, preferredName?: string): Pro
     }
     if (!assignedCode) {
       assignedCode = generateRandomCode(6);
+    }
+  } else {
+    try {
+      const snap = await getDoc(doc(db, 'friendCodes', assignedCode));
+      friendCodeDocExists = snap.exists();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, `friendCodes/${assignedCode}`);
     }
   }
 
@@ -263,12 +304,14 @@ export async function ensureUserProfile(user: User, preferredName?: string): Pro
         updatedAt: serverTimestamp(),
       });
     }
-    batch.set(doc(db, 'friendCodes', assignedCode), {
-      code: assignedCode,
-      uid,
-      displayName,
-      createdAt: serverTimestamp(),
-    });
+    if (!friendCodeDocExists) {
+      batch.set(doc(db, 'friendCodes', assignedCode), {
+        code: assignedCode,
+        uid,
+        displayName,
+        createdAt: serverTimestamp(),
+      });
+    }
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, userPath);

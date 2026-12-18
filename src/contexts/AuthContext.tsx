@@ -273,6 +273,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const ensured = await ensureUserProfile(nextUser, preferred);
         setProfile(ensured);
+        setAuthError(null);
         lastPresenceRef.current = ensured.isOnline;
       } catch (err) {
         console.error('Profil oluşturma hatası:', err);
@@ -580,6 +581,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await updateProfile(cred.user, { displayName: clean }).catch(() => {});
       const ensured = await ensureUserProfile(cred.user, clean);
       setProfile(ensured);
+      setAuthError(null);
+      lastPresenceRef.current = ensured.isOnline;
       return true;
     } catch (error: unknown) {
       pendingDisplayNameRef.current = null;
@@ -638,6 +641,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await sendEmailVerification(cred.user).catch(() => {});
         const ensured = await ensureUserProfile(cred.user, cleanName);
         setProfile(ensured);
+        setAuthError(null);
+        lastPresenceRef.current = ensured.isOnline;
         return true;
       } catch (error: unknown) {
         pendingDisplayNameRef.current = null;
